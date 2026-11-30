@@ -215,11 +215,24 @@ def run_poll(
             )
 
     items_without_sample: list[int] = []
+    combos_without_sample: list[tuple[str, int, str]] = []
     if final:
         bucket = aggregate.bucket_start(sampled_at)
         window_start, window_end = final_window_for(bucket)
         have = db.item_ids_with_openapi_samples(conn, since=window_start, until=window_end)
         items_without_sample = [i for i in item_ids if i not in have]
+        # Combination level: every STORED combination (hourly table) must have
+        # at least one sample in the final window, else that band is a hole.
+        have_keys: set[tuple[str, int, str]] = set()
+        for sample in db.list_openapi_samples(conn, since=window_start, until=window_end):
+            band = str(sample["itemUpgrade"]) if sample["kind"] == "SF" else sample["cubeSubType"]
+            have_keys.add((sample["kind"], sample["itemId"], band))
+        for item_id, upgrade in expected_sf:
+            if ("SF", item_id, str(upgrade)) not in have_keys:
+                combos_without_sample.append(("SF", item_id, str(upgrade)))
+        for item_id, sub_type in expected_cube:
+            if ("CUBE", item_id, sub_type) not in have_keys:
+                combos_without_sample.append(("CUBE", item_id, sub_type))
 
     conn.close()
 
@@ -230,6 +243,7 @@ def run_poll(
         "combosNotInResponse": combos_not_in_response,
         "final": final,
         "itemsWithoutSample": items_without_sample,
+        "combosWithoutSample": combos_without_sample,
         "requestsMade": fetcher.total_requests,
         "total429": fetcher.total_429,
         "sampledAt": sampled_at,
@@ -273,6 +287,7 @@ def main() -> int:
         f"poll_openapi_prices: sampledAt={result['sampledAt']} items={result['items']} "
         f"failed={len(result['failedItems'])} samplesWritten={result['samplesWritten']} "
         f"combosNotInResponse={result['combosNotInResponse']} final={result['final']} "
+        f"combosWithoutSample={len(result['combosWithoutSample'])} "
         f"requests={result['requestsMade']} x429={result['total429']}",
         file=sys.stderr,
     )
@@ -280,6 +295,17 @@ def main() -> int:
         print(
             "poll_openapi_prices: FINAL RUN but these equipment have NO sample in the bucket's "
             f"last 10 minutes (that bucket stays a hole): {result['itemsWithoutSample']}",
+            file=sys.stderr,
+        )
+        return EXIT_MISSING_SAMPLES
+    if result["combosWithoutSample"]:
+        shown = result["combosWithoutSample"][:10]
+        detail = ", ".join(f"{k}/item={i}/{b}" for k, i, b in shown)
+        more = len(result["combosWithoutSample"]) - len(shown)
+        print(
+            "poll_openapi_prices: FINAL RUN but "
+            f"{len(result['combosWithoutSample'])} stored combination(s) have NO sample in the bucket's "
+            f"last 10 minutes (holes): {detail}" + (f" (+{more} more)" if more > 0 else ""),
             file=sys.stderr,
         )
         return EXIT_MISSING_SAMPLES

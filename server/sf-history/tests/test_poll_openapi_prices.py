@@ -199,3 +199,74 @@ def test_main_without_api_key_aborts_without_requests(tmp_path: Path, capsys: py
     finally:
         sys.argv = argv
     assert "MSU_OPEN_API_KEY is not set" in capsys.readouterr().err
+
+
+def _seed_two_bands(db_path: Path) -> None:
+    conn = db.connect(db_path)
+    db.apply_schema(conn)
+    for upgrade in (3, 4):
+        db.upsert_hourly_rows(conn, 1, upgrade, [{"date": "2026-08-01T00:00:00Z", "endPrice": 1.0}], "F")
+    db.upsert_cube_hourly_rows(conn, 1, "RED", [{"date": "2026-08-01T00:00:00Z", "endPrice": 1.0}], "F")
+    conn.close()
+
+
+def _payload_missing_band(band: int) -> dict[str, Any]:
+    payload = _payload()
+    del payload["data"]["currentPrices"]["starforce"][str(band)]
+    return payload
+
+
+def test_final_run_flags_a_stored_band_missing_while_the_equipment_is_present(tmp_path: Path) -> None:
+    db_path = tmp_path / "x.sqlite"
+    _seed_two_bands(db_path)
+    result = poll.run_poll(db_path=db_path, fetcher=_fetcher(FakeSession({1: _payload_missing_band(4)})), items=_items(1), now=_dt(3, 58))
+    assert result["itemsWithoutSample"] == []
+    assert result["combosWithoutSample"] == [("SF", 1, "4")]
+
+
+def test_final_run_flags_a_missing_cube(tmp_path: Path) -> None:
+    db_path = tmp_path / "x.sqlite"
+    _seed_two_bands(db_path)
+    payload = _payload(cubes=[2711000])
+    result = poll.run_poll(db_path=db_path, fetcher=_fetcher(FakeSession({1: payload})), items=_items(1), now=_dt(3, 58))
+    assert result["combosWithoutSample"] == [("CUBE", 1, "RED")]
+
+
+def test_non_final_run_does_not_report_combination_holes(tmp_path: Path) -> None:
+    db_path = tmp_path / "x.sqlite"
+    _seed_two_bands(db_path)
+    result = poll.run_poll(db_path=db_path, fetcher=_fetcher(FakeSession({1: _payload_missing_band(4)})), items=_items(1), now=_dt(3, 50))
+    assert result["combosWithoutSample"] == []
+
+
+def test_empty_hourly_tables_mean_zero_combination_holes(tmp_path: Path) -> None:
+    result = poll.run_poll(db_path=tmp_path / "new.sqlite", fetcher=_fetcher(FakeSession({1: _payload()})), items=_items(1), now=_dt(3, 58))
+    assert result["combosWithoutSample"] == []
+
+
+def _run_main(monkeypatch, tmp_path: Path, now: datetime, payload: dict[str, Any]) -> int:
+    import sys
+
+    _seed_two_bands(tmp_path / "x.sqlite")
+    items_path = tmp_path / "items.json"
+    items_path.write_text(json.dumps({"items": _items(1)}), encoding="utf-8")
+    monkeypatch.setenv("MSU_OPEN_API_KEY", "synthetic-test-value")
+    real_run = poll.run_poll
+    monkeypatch.setattr(
+        poll, "run_poll",
+        lambda **kw: real_run(**{**kw, "fetcher": _fetcher(FakeSession({1: payload})), "now": now}),
+    )
+    monkeypatch.setattr(sys, "argv", ["poll", "--db", str(tmp_path / "x.sqlite"), "--items", str(items_path)])
+    return poll.main()
+
+
+def test_main_exits_1_on_final_run_with_a_band_hole_and_prints_breakdown(monkeypatch, tmp_path: Path, capsys) -> None:
+    assert _run_main(monkeypatch, tmp_path, _dt(3, 58), _payload_missing_band(4)) == poll.EXIT_MISSING_SAMPLES
+    err = capsys.readouterr().err
+    assert "combosWithoutSample=1" in err
+    assert "SF/item=1/4" in err
+    assert "synthetic-test-value" not in err
+
+
+def test_main_exits_0_on_non_final_run_with_the_same_hole(monkeypatch, tmp_path: Path) -> None:
+    assert _run_main(monkeypatch, tmp_path, _dt(3, 50), _payload_missing_band(4)) == 0
