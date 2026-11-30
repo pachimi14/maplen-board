@@ -185,7 +185,7 @@ and report; do not work around it.
    appears on screen or in shell history):
    ```
    sudo systemd-run --wait --pipe --collect --uid=botuser --gid=botuser \
-     -p EnvironmentFile=/etc/lulumi-tools/sf-history-discovery.env \
+     -p EnvironmentFile=/etc/lulumi-tools/sf-history.env \
      -p WorkingDirectory=/home/botuser/apps/lulumi-tools-sf-history \
      -p NoNewPrivileges=true -p PrivateTmp=true \
      /home/botuser/apps/lulumi-tools-sf-history/.venv/bin/python scripts/scan_discovery.py --roster data/discovery_roster.json
