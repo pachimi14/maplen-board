@@ -1121,3 +1121,158 @@ def max_star_by_item(conn: sqlite3.Connection) -> dict[int, int]:
         max_upgrade = max(hourly.get(item_id, -1), discovery_derived.get(item_id, -1))
         result[item_id] = max_upgrade + 1
     return result
+
+
+# --- IMPL_PLAN_SH50: sf_openapi_price_samples access ------------------------
+# (poll_openapi_prices.py / apply_openapi_bars.py / compare_openapi_vs_history.py)
+
+_OPENAPI_SAMPLE_COLUMNS = (
+    "sample_id, kind, item_id, item_upgrade, cube_sub_type, sampled_at, price, "
+    "step, price_start_at, applied_hour_at"
+)
+
+
+def _openapi_sample_row_to_dict(row: tuple[Any, ...]) -> dict[str, Any]:
+    return {
+        "sampleId": row[0],
+        "kind": row[1],
+        "itemId": row[2],
+        "itemUpgrade": row[3],
+        "cubeSubType": row[4],
+        "sampledAt": row[5],
+        "price": row[6],
+        "step": row[7],
+        "priceStartAt": row[8],
+        "appliedHourAt": row[9],
+    }
+
+
+def insert_openapi_samples(
+    conn: sqlite3.Connection, samples: Iterable[dict[str, Any]], *, commit: bool = True
+) -> int:
+    """INSERT OR IGNORE point-in-time samples; returns how many were actually new.
+
+    Each sample dict: ``kind`` ('SF'|'CUBE'), ``itemId``, ``sampledAt``,
+    ``price``, and either ``itemUpgrade`` (SF) or ``cubeSubType`` (CUBE);
+    optional ``step`` / ``priceStartAt``. A repeated (series, sampledAt) is
+    ignored, never overwritten.
+    """
+    before = conn.total_changes
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO sf_openapi_price_samples
+            (kind, item_id, item_upgrade, cube_sub_type, sampled_at, price, step, price_start_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (
+                s["kind"],
+                s["itemId"],
+                s.get("itemUpgrade", -1) if s["kind"] == "SF" else -1,
+                s.get("cubeSubType", "") if s["kind"] == "CUBE" else "",
+                s["sampledAt"],
+                s["price"],
+                s.get("step"),
+                s.get("priceStartAt"),
+            )
+            for s in samples
+        ],
+    )
+    if commit:
+        conn.commit()
+    return conn.total_changes - before
+
+
+def list_openapi_samples(
+    conn: sqlite3.Connection, *, since: str | None = None, until: str | None = None
+) -> list[dict[str, Any]]:
+    """Samples with ``since <= sampled_at < until`` (either bound optional),
+    ordered by ``sampled_at`` then ``sample_id`` (so "the latest" is last)."""
+    clauses: list[str] = []
+    params: list[Any] = []
+    if since is not None:
+        clauses.append("sampled_at >= ?")
+        params.append(since)
+    if until is not None:
+        clauses.append("sampled_at < ?")
+        params.append(until)
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    cur = conn.execute(
+        f"SELECT {_OPENAPI_SAMPLE_COLUMNS} FROM sf_openapi_price_samples{where} "
+        "ORDER BY sampled_at, sample_id",
+        params,
+    )
+    return [_openapi_sample_row_to_dict(row) for row in cur.fetchall()]
+
+
+def item_ids_with_openapi_samples(conn: sqlite3.Connection, *, since: str, until: str) -> set[int]:
+    """itemIds having at least one sample with ``since <= sampled_at < until``."""
+    cur = conn.execute(
+        "SELECT DISTINCT item_id FROM sf_openapi_price_samples WHERE sampled_at >= ? AND sampled_at < ?",
+        (since, until),
+    )
+    return {int(row[0]) for row in cur.fetchall()}
+
+
+def count_openapi_samples(conn: sqlite3.Connection) -> int:
+    return int(conn.execute("SELECT COUNT(*) FROM sf_openapi_price_samples").fetchone()[0])
+
+
+def mark_openapi_sample_applied(conn: sqlite3.Connection, sample_id: int, applied_hour_at: str) -> None:
+    """Record which hourly ``price_at`` this sample's value was written as.
+    Only ever sets a NULL ``applied_hour_at`` (never rewrites an earlier mark)."""
+    conn.execute(
+        "UPDATE sf_openapi_price_samples SET applied_hour_at = ? "
+        "WHERE sample_id = ? AND applied_hour_at IS NULL",
+        (applied_hour_at, sample_id),
+    )
+
+
+def openapi_applied_hours(conn: sqlite3.Connection) -> set[tuple[str, int, int, str, str]]:
+    """(kind, item_id, item_upgrade, cube_sub_type, hourly price_at) of every
+    hourly row that came from an Open API sample."""
+    cur = conn.execute(
+        "SELECT DISTINCT kind, item_id, item_upgrade, cube_sub_type, applied_hour_at "
+        "FROM sf_openapi_price_samples WHERE applied_hour_at IS NOT NULL"
+    )
+    return {(r[0], int(r[1]), int(r[2]), r[3], r[4]) for r in cur.fetchall()}
+
+
+def insert_openapi_hourly_row_if_absent(
+    conn: sqlite3.Connection,
+    *,
+    kind: str,
+    item_id: int,
+    item_upgrade: int,
+    cube_sub_type: str,
+    price_at: str,
+    end_price: float,
+    fetched_at: str,
+) -> bool:
+    """INSERT OR IGNORE one Open-API-derived hourly row (step=2; avg/max/min
+    NULL; sum_enhance_count=0 -- IMPL_PLAN_SH50 §0.4). An existing row at the
+    same key is NEVER touched. Returns True iff a row was inserted. Does not
+    commit (the caller batches)."""
+    if kind == "SF":
+        cur = conn.execute(
+            """
+            INSERT OR IGNORE INTO sf_price_history_hourly
+                (item_id, item_upgrade, price_at, step, avg_price, max_price, min_price,
+                 end_price, sum_enhance_count, fetched_at)
+            VALUES (?, ?, ?, 2, NULL, NULL, NULL, ?, 0, ?)
+            """,
+            (item_id, item_upgrade, price_at, end_price, fetched_at),
+        )
+    elif kind == "CUBE":
+        cur = conn.execute(
+            """
+            INSERT OR IGNORE INTO sf_cube_price_history_hourly
+                (item_id, cube_sub_type, price_at, step, avg_price, max_price, min_price,
+                 end_price, sum_enhance_count, fetched_at)
+            VALUES (?, ?, ?, 2, NULL, NULL, NULL, ?, 0, ?)
+            """,
+            (item_id, cube_sub_type, price_at, end_price, fetched_at),
+        )
+    else:
+        raise ValueError(f"unknown kind: {kind!r}")
+    return cur.rowcount == 1

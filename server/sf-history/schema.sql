@@ -231,3 +231,37 @@ CREATE TABLE IF NOT EXISTS sf_cube_price_history_4h (
     generated_at   TEXT    NOT NULL,
     PRIMARY KEY (item_id, cube_sub_type, price_at)
 );
+
+-- IMPL_PLAN_SH50 §0.4: point-in-time Open API price samples (VPS, `scripts/
+-- poll_openapi_prices.py`). A sample is "the price at the instant it was
+-- fetched" -- NOT a finished hourly/4h bar. `scripts/apply_openapi_bars.py`
+-- later turns, per (series, 4h bucket), the latest sample taken in the
+-- bucket's FINAL 10 minutes into ONE row of the hourly tables (never a
+-- sample from earlier in the bucket: IMPL_PLAN_SH50 §0.3 "古い値で埋めない").
+-- New table only -- no existing table is altered.
+--   kind          'SF' (item_upgrade is the star band 0..21, cube_sub_type '')
+--                 or 'CUBE' (cube_sub_type set, item_upgrade -1).
+--   price         Open API `price` / 1e18 (same unit as the hourly end_price).
+--   step          the Open API step string of that price (e.g.
+--                 STEP_TYPE_CHANGE / STEP_TYPE_DISCOVERY); NULL if absent.
+--   price_start_at the price window's own startDate, if the API gave one.
+--   applied_hour_at  set by apply_openapi_bars.py ONLY when that sample's
+--                 value was actually inserted as an hourly row (the hourly
+--                 price_at it wrote). NULL = not (yet) used. This is how an
+--                 Open-API-derived hourly row is identified afterwards.
+CREATE TABLE IF NOT EXISTS sf_openapi_price_samples (
+    sample_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind            TEXT    NOT NULL,   -- 'SF' | 'CUBE'
+    item_id         INTEGER NOT NULL,
+    item_upgrade    INTEGER NOT NULL DEFAULT -1,
+    cube_sub_type   TEXT    NOT NULL DEFAULT '',
+    sampled_at      TEXT    NOT NULL,   -- ISO8601 UTC, when we fetched it
+    price           REAL    NOT NULL,
+    step            TEXT,
+    price_start_at  TEXT,
+    applied_hour_at TEXT,
+    UNIQUE (kind, item_id, item_upgrade, cube_sub_type, sampled_at)
+);
+
+CREATE INDEX IF NOT EXISTS idx_sf_openapi_price_samples_sampled_at
+    ON sf_openapi_price_samples (sampled_at);
