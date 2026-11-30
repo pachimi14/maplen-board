@@ -1,0 +1,67 @@
+name: openapi-probe
+
+# One-off reachability probe: can openapi.msu.io be reached from a GitHub runner?
+# Manual only. At most 2 requests, no retries. The API key is never printed.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: openapi-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PROBE_URL: https://openapi.msu.io/v1rc1/characters/CHARd0jb40dgurmc73cmegqg
+    steps:
+      - name: Request 1 - without key
+        shell: bash
+        run: |
+          set +x
+          code=$(curl -sS -o body1.bin -D head1.txt -w '%{http_code}' --max-time 30 "$PROBE_URL" || echo "curl-failed")
+          echo "http_status: $code"
+          echo "content-type: $(grep -i '^content-type:' head1.txt | tr -d '\r' | head -n1 | cut -d' ' -f2-)"
+          echo "body_bytes: $(wc -c < body1.bin 2>/dev/null || echo 0)"
+          echo "body_head_200:"
+          head -c 200 body1.bin 2>/dev/null | tr -d '\r' || true
+          echo
+
+      - name: Request 2 - with key
+        shell: bash
+        env:
+          MSU_OPEN_API_KEY: ${{ secrets.MSU_OPEN_API_KEY }}
+        run: |
+          set +x
+          if [ -z "$MSU_OPEN_API_KEY" ]; then
+            echo "secret MSU_OPEN_API_KEY is not set; skipping (not a failure)"
+            exit 0
+          fi
+          # header file is written by the shell builtin printf (no process argv); curl reads it via -H @file
+          umask 077
+          printf 'x-nxopen-api-key: %s\n' "$MSU_OPEN_API_KEY" > hdr.txt
+          code=$(curl -sS -o body2.bin -D head2.txt -w '%{http_code}' --max-time 30 -H @hdr.txt "$PROBE_URL" || echo "curl-failed")
+          rm -f hdr.txt
+          echo "http_status: $code"
+          echo "content-type: $(grep -i '^content-type:' head2.txt | tr -d '\r' | head -n1 | cut -d' ' -f2-)"
+          echo "body_bytes: $(wc -c < body2.bin 2>/dev/null || echo 0)"
+          if [ "$code" = "200" ]; then
+            python3 - <<'PY'
+          import json
+          try:
+              c = json.load(open("body2.bin", encoding="utf-8"))["data"]["character"]["common"]
+          except Exception:
+              c = {}
+          print("common.level present:", "level" in c)
+          print("common.exp present:", "exp" in c)
+          PY
+          else
+            echo "body_head_200:"
+            head -c 200 body2.bin 2>/dev/null | tr -d '\r' || true
+            echo
+            exit 1
+          fi
