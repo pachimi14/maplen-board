@@ -4,7 +4,7 @@ GitHub Pages上のRaffle Calculatorから呼ぶ、秘密情報を持つVPS側API
 
 ## 現在の実装状態
 
-合成fixtureモードに加え、公式Navigatorの完全一致名前検索とMSU Open APIの実履歴正規化を実装済みです。履歴は指定した木曜00:00 UTCと完全一致する開催回だけを採用し、全ボスの当選結果を表示します。分配用Party Clearは、保存PT人数と公式`partyCount`が一致し、複数人PTでは同一Lucid/Will難易度のラッフル参加時刻が2人以上・幅1時間以内に収まる履歴群だけを候補として返します。6人討伐で4人だけ参加した場合も、4人の`partyCount=6`と時刻条件が一致すれば、未参加2人を獲得0として保存PT6人の分配対象へ含めます。同一ボスの複数難易度はWeb側で1件以上を選択し、複数選択時は合算します。Power Crystal、Arachno Coin、Phantasma Coin、装備は公式アイテムメタデータで分類します。メタデータは各メンバーの履歴取得直後に新規itemIdだけを取得・長期キャッシュし、後続メンバーの遅延で先行分まで`metadata_timeout`になることを防ぎます。Ascendant NESOとPower Crystalはボス難易度に対応するAscendant Tier（例: Normal Will＝Glorious）から取得し、キー・wallet・生レスポンスはWebへ返しません。
+合成fixtureモードに加え、公式Navigatorの完全一致名前検索とMSU Open APIの実履歴正規化を実装済みです。履歴は指定した木曜00:00 UTCと完全一致する開催回だけを採用し、全ボスの当選結果を表示します。分配用Party Clearは、保存PT人数と公式`partyCount`が一致し、複数人PTでは同一Lucid/Will難易度のラッフル参加時刻が2人以上・幅1時間以内に収まる履歴群だけを候補として返します。6人討伐で4人だけ参加した場合も、4人の`partyCount=6`と時刻条件が一致すれば、未参加2人を獲得0として保存PT6人の分配対象へ含めます。同一ボスの複数難易度はWeb側で1件以上を選択し、複数選択時は合算します。Power Crystal、Arachno Coin、Phantasma Coin、装備は公式アイテムメタデータで分類します。メタデータは各メンバーの履歴取得直後に新規itemIdだけを取得・長期キャッシュし、後続メンバーの遅延で先行分まで`metadata_timeout`になることを防ぎます。Ascendant NESOとPower Crystalはボス難易度に対応するAscendant Tier（例: Normal Will＝Ascendant Tier 6。Season 12以降の表は`normalizer.py`の`ASCENDANT_TIER_BY_BOSS`）から取得し、キー・wallet・生レスポンスはWebへ返しません。
 
 ## ローカル起動
 
