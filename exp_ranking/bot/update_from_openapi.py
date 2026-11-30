@@ -30,6 +30,15 @@ Rules
     absent that day and are listed in the summary.
   * Refuses to write a day that already has rows (one writer per day).
 
+Lateness guard: the ranking API serves the UTC 00:00 reset value all day, but
+the Open API returns the value at fetch time. A run N minutes after the reset
+would put N minutes of extra exp into the previous ranking day. So the run
+fails (before any request when the START is late; before any write when the
+FINISH is late) unless both are within ``--max-minutes-after-reset`` (default
+90) of the UTC 00:00 reset of the day the run started. The check also applies
+with ``--snapshot-date``; only ``--allow-late`` (recorded in the summary and
+log) skips it. A finish after the next reset counts as late.
+
 Rank order: ``(level desc, exp desc, previous-day rank asc, assetKey asc)``.
 The first two keys reproduce the stored ranking-API ranks (0 inversions on
 the 2026-11-29 snapshot); the last two only break exact ties deterministically.
@@ -73,6 +82,7 @@ DEFAULT_RPS = 9.0
 MAX_RPS = 10.0  # Test key limit; refuse anything above
 DEFAULT_WORKERS = 6
 MAX_ATTEMPTS = 5
+DEFAULT_MAX_MINUTES_AFTER_RESET = 90.0
 REQUEST_TIMEOUT_SEC = 30
 BACKOFF_CAP_SEC = 30.0
 
@@ -264,6 +274,13 @@ def fetch_all(
 # --------------------------------------------------------------------------
 
 
+def minutes_after_reset(moment: datetime, origin: datetime) -> float:
+    """Minutes from the UTC 00:00 reset of ``origin``'s day to ``moment``."""
+    o = origin.astimezone(timezone.utc)
+    reset = o.replace(hour=0, minute=0, second=0, microsecond=0)
+    return (moment.astimezone(timezone.utc) - reset).total_seconds() / 60.0
+
+
 def open_readonly(db_path: Path) -> sqlite3.Connection:
     uri = "file:" + Path(db_path).resolve().as_posix() + "?mode=ro"
     return sqlite3.connect(uri, uri=True)
@@ -354,6 +371,8 @@ def run(
     rps: float = DEFAULT_RPS,
     workers: int = DEFAULT_WORKERS,
     max_failures: int = 0,
+    max_minutes_after_reset: float = DEFAULT_MAX_MINUTES_AFTER_RESET,
+    allow_late: bool = False,
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     fetch_one: Callable[[str], OpenApiCharacter] | None = None,
 ) -> dict[str, Any]:
@@ -370,7 +389,12 @@ def run(
         "roster": len(roster),
         "existing_rows_for_date": existing,
         "dry_run": dry_run,
+        "max_minutes_after_reset": max_minutes_after_reset,
+        "allow_late": allow_late,
+        "start_minutes_after_reset": round(minutes_after_reset(started, started), 1),
     }
+    start_late = summary["start_minutes_after_reset"] > max_minutes_after_reset
+    summary["lateness_guard_would_pass_now"] = not start_late or allow_late
     if existing:
         raise UpdateError(
             f"snapshot_date {target_date} already has {existing} rows; "
@@ -378,6 +402,15 @@ def run(
         )
     if not roster:
         raise UpdateError("roster is empty (no previous snapshot and no character_meta)")
+    if start_late and not allow_late and not dry_run:
+        raise UpdateError(
+            f"started {summary['start_minutes_after_reset']} min after the UTC reset "
+            f"(> --max-minutes-after-reset {max_minutes_after_reset:g}); no request was made. "
+            "Pass --allow-late only for a throwaway comparison DB."
+        )
+    if start_late and allow_late:
+        logger.warning("--allow-late: started %s min after the reset; this day's exp is NOT reset-aligned",
+                       summary["start_minutes_after_reset"])
     if dry_run:
         summary["estimated_minutes"] = round(len(roster) / rps / 60, 1)
         return summary
@@ -406,6 +439,15 @@ def run(
 
     logger.info("fetch summary: %s", json.dumps(summary, ensure_ascii=False))
     finished = now()
+    summary["end_minutes_after_reset"] = round(minutes_after_reset(finished, started), 1)
+    end_late = summary["end_minutes_after_reset"] > max_minutes_after_reset
+    if end_late and not allow_late:
+        raise UpdateError(
+            f"finished {summary['end_minutes_after_reset']} min after the UTC reset "
+            f"(> --max-minutes-after-reset {max_minutes_after_reset:g}); nothing was written."
+        )
+    if end_late:
+        logger.warning("--allow-late: finished %s min after the reset", summary["end_minutes_after_reset"])
     if snapshot_date is None and ranking_day_from_fetch(finished) != target_date:
         raise UpdateError(
             f"the run crossed the UTC day boundary ({target_date} -> "
@@ -441,6 +483,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rps", type=float, default=DEFAULT_RPS)
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     parser.add_argument("--max-failures", type=int, default=0)
+    parser.add_argument("--max-minutes-after-reset", type=float, default=DEFAULT_MAX_MINUTES_AFTER_RESET)
+    parser.add_argument("--allow-late", action="store_true",
+                        help="skip the lateness guard (throwaway comparison DBs only)")
     args = parser.parse_args(argv)
     if not 0 < args.rps <= MAX_RPS:
         parser.error(f"--rps must be in (0, {MAX_RPS}]")
@@ -454,6 +499,8 @@ def main(argv: list[str] | None = None) -> int:
             rps=args.rps,
             workers=args.workers,
             max_failures=args.max_failures,
+            max_minutes_after_reset=args.max_minutes_after_reset,
+            allow_late=args.allow_late,
         )
     except UpdateError as exc:
         logger.error("FAILED: %s", exc)

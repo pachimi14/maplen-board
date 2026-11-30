@@ -133,7 +133,7 @@ def test_full_run_writes_ranks_and_keeps_history_untouched(tmp_path: Path) -> No
 def test_snapshot_date_follows_ranking_day(tmp_path: Path) -> None:
     db = _roster_db(tmp_path)
     data = {k: _char(k, 230, i) for i, k in enumerate("ABCN")}
-    out = U.run(db, fetch_one=data.__getitem__, now=_fixed_now("2026-12-01T09:00:00"), workers=1)
+    out = U.run(db, fetch_one=data.__getitem__, now=_fixed_now("2026-12-01T00:10:00"), workers=1)
     assert out["snapshot_date"] == "2026-11-30"
 
 
@@ -189,7 +189,7 @@ def test_run_crossing_utc_midnight_writes_nothing(tmp_path: Path) -> None:
     times = iter(["2026-11-30T23:50:00", "2026-12-01T00:05:00"])
     now = lambda: datetime.fromisoformat(next(times)).replace(tzinfo=timezone.utc)  # noqa: E731
     with pytest.raises(U.UpdateError, match="crossed the UTC day"):
-        U.run(db, fetch_one=lambda k: _char(k), now=now, workers=1)
+        U.run(db, fetch_one=lambda k: _char(k), now=now, workers=1, allow_late=True)
     with sqlite3.connect(db) as c:
         assert c.execute("SELECT COUNT(*) FROM ranking_snapshot WHERE snapshot_date='2026-11-29'").fetchone() == (0,)
         assert c.execute("SELECT COUNT(*) FROM ranking_snapshot WHERE snapshot_date='2026-11-30'").fetchone() == (0,)
@@ -317,3 +317,78 @@ def test_bulk_meta_upsert_skips_blank_world_and_keeps_known(tmp_path: Path) -> N
     assert upsert_character_meta_bulk(db, [("A", "Ain"), ("B", "")], "t1") == 1
     assert upsert_character_meta_bulk(db, [("A", ""), ("B", "Fang")], "t2") == 1
     assert load_character_meta(db) == {"A": "Ain", "B": "Fang"}
+
+
+# ---- lateness guard -------------------------------------------------------
+
+def _seq_now(*stamps: str):
+    it = iter(stamps)
+    last = [None]
+
+    def now():
+        try:
+            last[0] = datetime.fromisoformat(next(it)).replace(tzinfo=timezone.utc)
+        except StopIteration:
+            pass
+        return last[0]
+
+    return now
+
+
+def _count_calls():
+    calls: list[str] = []
+
+    def fetch(k: str) -> OpenApiCharacter:
+        calls.append(k)
+        return _char(k)
+
+    return calls, fetch
+
+
+def test_late_start_makes_no_request_and_leaves_db_unchanged(tmp_path: Path) -> None:
+    db = _roster_db(tmp_path)
+    before = db.read_bytes()
+    calls, fetch = _count_calls()
+    with pytest.raises(U.UpdateError, match="no request was made"):
+        U.run(db, fetch_one=fetch, now=_fixed_now("2026-11-30T15:00:00"))
+    assert calls == [] and db.read_bytes() == before
+
+
+def test_late_start_is_checked_even_with_explicit_snapshot_date(tmp_path: Path) -> None:
+    db = _roster_db(tmp_path)
+    calls, fetch = _count_calls()
+    with pytest.raises(U.UpdateError):
+        U.run(db, snapshot_date="2026-11-29", fetch_one=fetch, now=_fixed_now("2026-11-30T03:00:00"))
+    assert calls == []
+
+
+def test_late_finish_writes_nothing(tmp_path: Path) -> None:
+    db = _roster_db(tmp_path)
+    calls, fetch = _count_calls()
+    with pytest.raises(U.UpdateError, match="finished 100.0 min"):
+        U.run(db, fetch_one=fetch, now=_seq_now("2026-11-30T00:10:00", "2026-11-30T01:40:00"), workers=1)
+    assert calls and _rows(db, "2026-11-29") == []
+
+
+def test_allow_late_passes_and_is_recorded(tmp_path: Path) -> None:
+    db = _roster_db(tmp_path)
+    out = U.run(db, snapshot_date="2026-11-29", allow_late=True, fetch_one=lambda k: _char(k),
+                now=_seq_now("2026-11-30T15:00:00", "2026-11-30T15:20:00"), workers=1)
+    assert out["allow_late"] is True and out["rows_written"] == 4
+    assert out["start_minutes_after_reset"] == 900.0 and out["end_minutes_after_reset"] == 920.0
+
+
+def test_default_passes_for_0005_start_0025_finish(tmp_path: Path) -> None:
+    db = _roster_db(tmp_path)
+    out = U.run(db, fetch_one=lambda k: _char(k),
+                now=_seq_now("2026-11-30T00:05:00", "2026-11-30T00:25:00"), workers=1)
+    assert out["start_minutes_after_reset"] == 5.0 and out["end_minutes_after_reset"] == 25.0
+    assert out["allow_late"] is False and out["rows_written"] == 4
+
+
+def test_dry_run_reports_whether_the_guard_would_pass(tmp_path: Path) -> None:
+    db = _roster_db(tmp_path)
+    ok = U.run(db, dry_run=True, now=_fixed_now("2026-11-30T00:30:00"))
+    assert ok["lateness_guard_would_pass_now"] is True
+    late = U.run(db, dry_run=True, now=_fixed_now("2026-11-30T12:00:00"))
+    assert late["lateness_guard_would_pass_now"] is False and late["start_minutes_after_reset"] == 720.0
