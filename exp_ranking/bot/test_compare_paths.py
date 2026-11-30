@@ -1,0 +1,122 @@
+"""Tests for compare_paths.py using tiny hand-built DBs."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+import compare_paths as C
+from models import SnapshotRow
+from sqlite_storage import append_snapshots
+
+DAY = "2026-11-29"
+
+
+def _db(tmp_path: Path, name: str, rows: list[tuple], fetched_at: str, day: str = DAY) -> Path:
+    """rows = [(key, level, exp, job)] in rank order."""
+    db = tmp_path / name
+    append_snapshots(
+        db,
+        [SnapshotRow(day, i, 0, f"n-{k}", "", job, lvl, exp, f"img/{k}", k)
+         for i, (k, lvl, exp, job) in enumerate(rows, start=1)],
+        fetched_at,
+    )
+    return db
+
+
+BASE = [("A", 250, 90, "JobCode_SHADOWER"), ("B", 240, 80, "JobCode_EUNWOL4"), ("C", 230, 70, "JobCode_HERO")]
+
+
+def _report(a: Path, b: Path, date: str = DAY) -> dict:
+    ra, fa = C.load_day(a, date)
+    rb, fb = C.load_day(b, date)
+    return C.compare(ra, rb, fa, fb)
+
+
+def test_identical_days_pass(tmp_path: Path) -> None:
+    a = _db(tmp_path, "a.sqlite", BASE, "2026-11-30T00:10:00+00:00")
+    b = _db(tmp_path, "b.sqlite", BASE, "2026-11-30T00:30:00+00:00")
+    r = _report(a, b)
+    assert r["common"] == 3 and r["exp_decrease"] == 0 and r["rank_match_rate"] == 1.0
+    assert C.verdict(r, 0.99) == []
+
+
+def test_later_fetch_with_more_exp_is_allowed(tmp_path: Path) -> None:
+    a = _db(tmp_path, "a.sqlite", BASE, "2026-11-30T00:10:00+00:00")
+    more = [("A", 250, 95, "Shadower"), ("B", 240, 85, "Shade"), ("C", 230, 71, "Hero")]
+    b = _db(tmp_path, "b.sqlite", more, "2026-11-30T00:30:00+00:00")
+    r = _report(a, b)
+    assert r["exp_decrease"] == 0 and r["exp_increase"] == 3 and r["earlier_fetch"] == "a"
+    assert r["info_job_display_match_rate"] == 1.0  # legacy code vs Open API name
+
+
+def test_exp_decrease_is_detected_in_the_later_fetch(tmp_path: Path) -> None:
+    a = _db(tmp_path, "a.sqlite", BASE, "2026-11-30T00:10:00+00:00")
+    low = [("A", 250, 89, "Shadower"), ("B", 240, 80, "Shade"), ("C", 230, 70, "Hero")]
+    b = _db(tmp_path, "b.sqlite", low, "2026-11-30T00:30:00+00:00")
+    r = _report(a, b)
+    assert r["exp_decrease"] == 1 and r["exp_decrease_sample"][0]["assetKey"] == "A"
+    assert any("exp decreased" in p for p in C.verdict(r, 0.99))
+
+
+def test_direction_follows_fetched_at_not_argument_order(tmp_path: Path) -> None:
+    early_db = _db(tmp_path, "e.sqlite", BASE, "2026-11-30T00:10:00+00:00")
+    late = [("A", 250, 95, "x"), ("B", 240, 85, "x"), ("C", 230, 75, "x")]
+    late_db = _db(tmp_path, "l.sqlite", late, "2026-11-30T00:30:00+00:00")
+    # openapi path fetched FIRST (b), api path later (a): higher exp in a is fine
+    r = _report(late_db, early_db)
+    assert r["earlier_fetch"] == "b" and r["exp_decrease"] == 0
+
+
+def test_level_decrease_is_detected(tmp_path: Path) -> None:
+    a = _db(tmp_path, "a.sqlite", BASE, "2026-11-30T00:10:00+00:00")
+    lower = [("A", 249, 90, "x"), ("B", 240, 80, "x"), ("C", 230, 70, "x")]
+    b = _db(tmp_path, "b.sqlite", lower, "2026-11-30T00:30:00+00:00")
+    r = _report(a, b)
+    assert r["level_decrease"] == 1 and C.verdict(r, 0.99)
+
+
+def test_rank_match_rate_and_unmatched_characters(tmp_path: Path) -> None:
+    a = _db(tmp_path, "a.sqlite", BASE + [("D", 225, 5, "x")], "2026-11-30T00:10:00+00:00")
+    swapped = [("B", 250, 90, "x"), ("A", 250, 90, "x"), ("C", 230, 70, "x")]  # A/B swap ranks
+    b = _db(tmp_path, "b.sqlite", swapped, "2026-11-30T00:30:00+00:00")
+    r = _report(a, b)
+    assert r["common"] == 3 and r["only_in_a"] == 1 and r["only_in_b"] == 0
+    assert r["rank_match"] == 1 and round(r["rank_match_rate"], 4) == round(1 / 3, 4)
+    assert r["rank_mismatch_sample"]
+    assert any("rank match" in p for p in C.verdict(r, 0.99))
+
+
+def test_cli_default_date_exit_codes_and_read_only(tmp_path: Path, capsys) -> None:
+    a = _db(tmp_path, "a.sqlite", BASE, "2026-11-30T00:10:00+00:00")
+    b = _db(tmp_path, "b.sqlite", BASE, "2026-11-30T00:30:00+00:00")
+    before = (a.read_bytes(), b.read_bytes())
+    assert C.main(["--a", str(a), "--b", str(b)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["snapshot_date"] == DAY and out["pass"] is True
+    assert (a.read_bytes(), b.read_bytes()) == before
+
+
+def test_cli_no_shared_date_is_exit_2(tmp_path: Path) -> None:
+    a = _db(tmp_path, "a.sqlite", BASE, "t", day="2026-11-28")
+    b = _db(tmp_path, "b.sqlite", BASE, "t", day="2026-11-29")
+    assert C.main(["--a", str(a), "--b", str(b)]) == 2
+
+
+def test_cli_failure_exit_1(tmp_path: Path, capsys) -> None:
+    a = _db(tmp_path, "a.sqlite", BASE, "2026-11-30T00:10:00+00:00")
+    low = [("A", 250, 1, "x"), ("B", 240, 80, "x"), ("C", 230, 70, "x")]
+    b = _db(tmp_path, "b.sqlite", low, "2026-11-30T00:30:00+00:00")
+    assert C.main(["--a", str(a), "--b", str(b)]) == 1
+
+
+def test_undiscovered_entrant_shifts_raw_ranks_but_not_the_gated_rate(tmp_path: Path) -> None:
+    # path A also holds X (a new entrant) at rank 1, so every raw rank is off by one
+    a = _db(tmp_path, "a.sqlite", [("X", 260, 999, "x")] + BASE, "2026-11-30T00:10:00+00:00")
+    b = _db(tmp_path, "b.sqlite", BASE, "2026-11-30T00:30:00+00:00")
+    r = _report(a, b)
+    assert r["only_in_a"] == 1
+    assert r["info_raw_rank_match_rate"] == 0.0
+    assert r["rank_match_rate"] == 1.0
+    assert C.verdict(r, 0.99) == []
