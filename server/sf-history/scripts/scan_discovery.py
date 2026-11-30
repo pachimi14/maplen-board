@@ -49,6 +49,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import time
@@ -76,6 +77,8 @@ ENHANCE_GROUP_ITEMS_URL = "https://msu.io/maplestoryn/api/msn/dynamicpricing/sta
 # to the same 429 backoff/hard-stop discipline (fetcher.py itself unchanged).
 SCAN_MIN_INTERVAL_SEC = 0.25
 DEFAULT_MAX_REQUESTS = 900  # 1 (or 2) group-listing POST + 84 item-listing GET + 472 dynamicprice GET, with headroom
+
+ROSTER_VERSION = 1
 
 PickRepresentativeItem = Callable[[list[dict[str, Any]]], dict[str, Any] | None]
 
@@ -134,6 +137,71 @@ def fetch_group_items(fetcher: fetcher_mod.Fetcher, group: dict[str, Any]) -> li
     return payload.get("items") or []
 
 
+class RosterError(Exception):
+    """The roster file is missing or malformed. Raised BEFORE any DB access:
+    a bad roster must never deactivate monitored groups."""
+
+
+def build_roster(
+    groups: list[dict[str, Any]], members_by_index: list[list[dict[str, Any]]], *, fetched_at: str
+) -> dict[str, Any]:
+    """The roster file's shape (shared by `ops/fetch_discovery_roster.py`, which
+    writes it, and `load_roster`, which reads it). Each group keeps the dict
+    `fetch_all_groups` returned and gains `members` = the RAW item dicts
+    `fetch_group_items` returned (weekCount etc. kept for `pick_representative_
+    item`)."""
+    out_groups = [{**g, "members": list(m)} for g, m in zip(groups, members_by_index, strict=True)]
+    return {
+        "version": ROSTER_VERSION,
+        "fetchedAt": fetched_at,
+        "groupCount": len(out_groups),
+        "itemCount": sum(len(g["members"]) for g in out_groups),
+        "groups": out_groups,
+    }
+
+
+def load_roster(path: Path) -> dict[str, Any]:
+    """Read + validate a roster file. Raises `RosterError` on anything off."""
+    try:
+        roster = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise RosterError(f"cannot read roster {path}: {exc}") from exc
+    if not isinstance(roster, dict) or roster.get("version") != ROSTER_VERSION:
+        raise RosterError(f"roster version is not {ROSTER_VERSION}")
+    fetched_at = roster.get("fetchedAt")
+    if not isinstance(fetched_at, str) or not fetched_at:
+        raise RosterError("roster lacks fetchedAt")
+    groups = roster.get("groups")
+    if not isinstance(groups, list) or not groups:
+        raise RosterError("roster has no groups")
+    seen: set[tuple[Any, Any, Any]] = set()
+    item_count = 0
+    for g in groups:
+        if not isinstance(g, dict) or not isinstance(g.get("group"), dict) or not isinstance(g.get("members"), list):
+            raise RosterError("roster group lacks 'group' / 'members'")
+        meta = g["group"]
+        key = (meta.get("equipLevelType"), meta.get("equipType"), meta.get("equipPartType"))
+        if not all(isinstance(k, str) and k for k in key):
+            raise RosterError(f"roster group has an incomplete key: {meta}")
+        if key in seen:
+            raise RosterError(f"roster has a duplicate group: {key}")
+        seen.add(key)
+        for m in g["members"]:
+            try:
+                if not isinstance(m, dict):
+                    raise TypeError("member is not an object")
+                int(m["itemId"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise RosterError(f"roster member has no usable itemId in group {key}: {exc}") from exc
+        item_count += len(g["members"])
+    if roster.get("groupCount") != len(groups) or roster.get("itemCount") != item_count:
+        raise RosterError(
+            f"roster counts disagree (groupCount={roster.get('groupCount')} vs {len(groups)}, "
+            f"itemCount={roster.get('itemCount')} vs {item_count})"
+        )
+    return roster
+
+
 def fetch_item_steps(fetcher: fetcher_mod.Fetcher, item_id: int) -> list[str | None] | None:
     """GET the Open API `dynamicprice` endpoint for one item and return its
     25-band step list (`discovery.parse_dynamicprice_steps`). `None` on any
@@ -160,6 +228,7 @@ def run_scan(
     fetcher: fetcher_mod.Fetcher,
     pick_representative_item: PickRepresentativeItem = discovery.pick_representative_item,
     now: datetime | None = None,
+    roster: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The full scan, given an already-constructed `fetcher` (tests inject a
     fake session; `main()` below builds the real one). `pick_representative_
@@ -168,6 +237,10 @@ def run_scan(
     overridable as a plain parameter -- tests use this to inject a trivial
     stand-in, and any future caller can swap the rule without touching this
     function's own logic.
+
+    `roster` (a `load_roster` result): when given, steps 1-2 (the msu.io group
+    / item listings, 403 from the VPS) are read from it instead; everything
+    from the Open API step on is identical.
     """
     if now is None:
         now = datetime.now(timezone.utc)
@@ -177,7 +250,7 @@ def run_scan(
     conn = db.connect(db_path)
     db.apply_schema(conn)
 
-    groups = fetch_all_groups(fetcher)
+    groups = roster["groups"] if roster is not None else fetch_all_groups(fetcher)
 
     # group_key (equipLevelType, equipType, equipPartType) -> resolved members
     # (raw item dict + `itemId` coerced to int + `steps`). A member that
@@ -189,7 +262,7 @@ def run_scan(
     for group in groups:
         meta = group.get("group") or {}
         group_key = (meta.get("equipLevelType"), meta.get("equipType"), meta.get("equipPartType"))
-        members = fetch_group_items(fetcher, group)
+        members = group["members"] if roster is not None else fetch_group_items(fetcher, group)
         if members is None:
             continue
         resolved_members: list[dict[str, Any]] = []
@@ -319,7 +392,25 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH)
     parser.add_argument("--max-requests", type=int, default=DEFAULT_MAX_REQUESTS)
+    parser.add_argument(
+        "--roster", type=Path, default=None,
+        help="read the group/item listing from this roster file instead of msu.io (see ops/fetch_discovery_roster.py)",
+    )
     args = parser.parse_args()
+
+    roster = None
+    if args.roster is not None:
+        # Validated before the DB is even opened: a bad roster writes nothing.
+        try:
+            roster = load_roster(args.roster)
+        except RosterError as exc:
+            print(f"scan_discovery: invalid roster: {exc}. Aborting (nothing written).", file=sys.stderr)
+            return 2
+        print(
+            f"scan_discovery: roster fetchedAt={roster['fetchedAt']} groups={roster['groupCount']} "
+            f"items={roster['itemCount']} file={args.roster}",
+            file=sys.stderr,
+        )
 
     api_key = os.getenv("MSU_OPEN_API_KEY", "")  # ★秘密情報 -- never logged, same discipline as app.py's _open_api_key()
     if not api_key:
@@ -334,7 +425,7 @@ def main() -> int:
         # `pick_representative_item` omitted -- defaults to `discovery.
         # pick_representative_item` (★2026-08-15 VPS fix: no maplenEnhancebot
         # dependency left to wire up here at all).
-        result = run_scan(db_path=args.db, fetcher=ftr)
+        result = run_scan(db_path=args.db, fetcher=ftr, roster=roster)
     except (
         fetcher_mod.RequestBudgetExceededError,
         fetcher_mod.ConsecutiveTooManyRequestsError,

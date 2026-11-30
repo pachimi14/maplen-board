@@ -481,3 +481,119 @@ def test_t_find_transition_stays_continuous_across_two_scans(tmp_path: Path) -> 
         {"itemId": representative_id, "itemUpgrade": 0, "windowStart": "2026-08-15T00:00:00Z", "windowEnd": "2026-08-15T00:10:00Z"}
     ]
     conn.close()
+
+
+# --- IMPL_PLAN_SH49: --roster path -------------------------------------------
+
+from datetime import datetime, timezone  # noqa: E402
+
+_FIXED_NOW = datetime(2026, 11, 30, 0, 0, 0, tzinfo=timezone.utc)
+
+
+def _dump(db_path: Path) -> dict[str, list[tuple]]:
+    conn = db.connect(db_path)
+    out = {
+        t: [tuple(r) for r in conn.execute(f"SELECT * FROM {t} ORDER BY 1, 2, 3, 4").fetchall()]
+        for t in ("sf_discovery_monitored_groups", "sf_discovery_scan_raw")
+    }
+    conn.close()
+    return out
+
+
+def _roster_fixture() -> tuple[list[dict[str, Any]], dict[tuple[str, str, str], list[dict[str, Any]]], dict[int, list[str]]]:
+    key_a = ("RANGE_200_TO_209", "BOSS_ARCANE_UMBRA_SET", "CAP")
+    key_b = ("RANGE_200_TO_209", "BOSS_ARCANE_UMBRA_SET", "GLOVES")
+    key_c = ("RANGE_160_TO_169", "OTHER_SET", "CAP")
+    items = {
+        key_a: [
+            {"itemId": "1004808", "itemName": "A1", "weekCount": 3153},
+            {"itemId": "1004811", "itemName": "A2", "weekCount": 4112},
+        ],
+        key_b: [{"itemId": "1082000", "itemName": "B1", "weekCount": 10}],
+        key_c: [{"itemId": "1002000", "itemName": "C1", "weekCount": 5}],
+    }
+    steps = {
+        1004808: _steps(discovery_bands={0, 5}),
+        1004811: _steps(discovery_bands={0, 5}),
+        1082000: _steps(discovery_bands={1}),
+        1002000: _steps(),
+    }
+    return [_group(*k) for k in (key_a, key_b, key_c)], items, steps
+
+
+def test_roster_path_writes_exactly_what_the_msu_io_path_writes(tmp_path: Path) -> None:
+    groups, items, steps = _roster_fixture()
+
+    # conventional path
+    session1 = FakeSession(groups=groups, items_by_group_key=items, steps_by_item_id=steps)
+    db1 = tmp_path / "direct.sqlite"
+    scan_discovery.run_scan(db_path=db1, fetcher=_make_fetcher(session1), now=_FIXED_NOW)
+
+    # build a roster from the same upstream responses (via the same fetch functions)
+    session_r = FakeSession(groups=groups, items_by_group_key=items, steps_by_item_id=steps)
+    ftr_r = _make_fetcher(session_r)
+    fetched_groups = scan_discovery.fetch_all_groups(ftr_r)
+    members = [scan_discovery.fetch_group_items(ftr_r, g) for g in fetched_groups]
+    roster = scan_discovery.build_roster(fetched_groups, members, fetched_at="2026-11-30T00:00:00Z")  # type: ignore[arg-type]
+    roster_path = tmp_path / "roster.json"
+    roster_path.write_text(json.dumps(roster), encoding="utf-8")
+    loaded = scan_discovery.load_roster(roster_path)
+
+    session2 = FakeSession(groups=[], items_by_group_key={}, steps_by_item_id=steps)  # msu.io must not be needed
+    db2 = tmp_path / "roster.sqlite"
+    scan_discovery.run_scan(db_path=db2, fetcher=_make_fetcher(session2), now=_FIXED_NOW, roster=loaded)
+
+    assert not session2.post_calls
+    assert all("dynamicprice" in c["url"] for c in session2.get_calls)
+    dump1, dump2 = _dump(db1), _dump(db2)
+    assert dump1["sf_discovery_monitored_groups"]  # non-vacuous
+    assert dump1["sf_discovery_scan_raw"]
+    assert dump1 == dump2
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda r: r.update(version=99),
+        lambda r: r.update(groups=[]),
+        lambda r: r.update(groupCount=5),
+        lambda r: r.update(itemCount=999),
+        lambda r: r.pop("fetchedAt"),
+        lambda r: r["groups"][0].pop("members"),
+        lambda r: r["groups"][0]["members"].append({"itemName": "no id"}),
+        lambda r: r["groups"].append(r["groups"][0]),
+    ],
+)
+def test_load_roster_rejects_malformed_files(tmp_path: Path, mutate: Any) -> None:
+    groups, items, _steps_by_id = _roster_fixture()
+    ftr = _make_fetcher(FakeSession(groups=groups, items_by_group_key=items, steps_by_item_id={}))
+    fg = scan_discovery.fetch_all_groups(ftr)
+    roster = scan_discovery.build_roster(fg, [scan_discovery.fetch_group_items(ftr, g) for g in fg], fetched_at="x")  # type: ignore[misc]
+    mutate(roster)
+    p = tmp_path / "r.json"
+    p.write_text(json.dumps(roster), encoding="utf-8")
+    with pytest.raises(scan_discovery.RosterError):
+        scan_discovery.load_roster(p)
+
+
+def test_load_roster_rejects_missing_and_non_json(tmp_path: Path) -> None:
+    with pytest.raises(scan_discovery.RosterError):
+        scan_discovery.load_roster(tmp_path / "nope.json")
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    with pytest.raises(scan_discovery.RosterError):
+        scan_discovery.load_roster(bad)
+
+
+def test_main_with_bad_roster_exits_nonzero_and_does_not_touch_the_db(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MSU_OPEN_API_KEY", "dummy")
+    db_path = tmp_path / "x.sqlite"
+    bad = tmp_path / "bad.json"
+    bad.write_text("[]", encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["scan_discovery.py", "--db", str(db_path), "--roster", str(bad)])
+    assert scan_discovery.main() != 0
+    monkeypatch.setattr("sys.argv", ["scan_discovery.py", "--db", str(db_path), "--roster", str(tmp_path / "missing.json")])
+    assert scan_discovery.main() != 0
+    assert not db_path.exists()
