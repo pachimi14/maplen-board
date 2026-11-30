@@ -55,6 +55,10 @@ JOB_DISPLAY_BY_BASE: dict[str, str] = {
     "LEFPIRATE": "Ark",
     "LEF_WARRIOR": "Adele",
     "LEFWARRIOR": "Adele",
+    "SHADE": "Shade",
+    # Open API jobName spellings (compact-matched, see _compact_job_key)
+    "ARCHMAGEFP": "Arch Mage(Fire / Poison)",
+    "ARCHMAGEIL": "Arch Mage(Ice / Lightning)",
     "HOYOUNG": "Ho Young",
     "HO_YOUNG": "Ho Young",
     "ANIMA_THIEF": "Ho Young",
@@ -73,6 +77,22 @@ JOB_LITERAL_ALIASES: dict[str, str] = {
     "虎影": "Ho Young",
     "Lef Pirate": "Ark",
     "Lef Warrior": "Adele",
+}
+
+
+def _compact_job_key(key: str) -> str:
+    """Drop every non-alphanumeric char: "NIGHT_LORD" / "NIGHTLORD" / "ARCH_MAGE_F/P" collapse.
+
+    The Open API reports display names ("Night Lord", "Dawn Warrior",
+    "Arch Mage F/P") where the ranking API reported ids ("JobCode_NIGHTLORD").
+    Only consulted after the exact base-key lookup misses, so every code the
+    ranking API produced still resolves exactly as before.
+    """
+    return re.sub(r"[^A-Z0-9]", "", key.upper())
+
+
+_JOB_DISPLAY_BY_COMPACT: dict[str, str] = {
+    _compact_job_key(k): v for k, v in JOB_DISPLAY_BY_BASE.items()
 }
 
 
@@ -99,6 +119,9 @@ def format_job_name(job_code: str) -> str:
     base_key = normalize_job_key(job_code)
     if base_key in JOB_DISPLAY_BY_BASE:
         return JOB_DISPLAY_BY_BASE[base_key]
+    compact = _JOB_DISPLAY_BY_COMPACT.get(_compact_job_key(base_key))
+    if compact is not None:
+        return compact
 
     text = job_code.strip()
     if text.startswith("JobCode_"):
