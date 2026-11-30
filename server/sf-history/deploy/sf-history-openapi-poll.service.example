@@ -1,0 +1,28 @@
+[Unit]
+Description=Lulumi Tools SF price history -- Open API price sampling before each 4h bucket end (one-shot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# One-shot, NOT a daemon. IMPL_PLAN_SH50 §0.4: 34 upstream requests per run (one
+# `dynamicprice` GET per tracked equipment), 3 runs per 4h bucket. Samples only:
+# this unit NEVER writes the hourly/4h tables (scripts/apply_openapi_bars.py does,
+# and it is deliberately NOT part of this unit before the cut-over decision).
+#
+# Exit status: 0 = ok, 1 = the bucket's LAST run (2 min before the end) still has
+# equipment with no sample in the final 10 minutes (that bucket stays a hole ->
+# `systemctl status` / `systemctl --failed` shows it), 2 = aborted (no key / 429
+# hard-stop / request budget).
+Type=oneshot
+User=botuser
+Group=botuser
+WorkingDirectory=/home/botuser/apps/lulumi-tools-sf-history
+# ★秘密情報: MSU_OPEN_API_KEY comes ONLY from this env file (mode 600, outside the
+# repo) -- the same file the discovery units use. Never put the key in this unit.
+EnvironmentFile=/etc/lulumi-tools/sf-history-discovery.env
+ExecStart=/home/botuser/apps/lulumi-tools-sf-history/.venv/bin/python scripts/poll_openapi_prices.py
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

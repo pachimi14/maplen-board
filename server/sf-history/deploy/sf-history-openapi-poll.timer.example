@@ -1,0 +1,17 @@
+[Unit]
+Description=Run sf-history-openapi-poll.service 10 / 6 / 2 minutes before each 4h bucket end (UTC)
+
+[Timer]
+# 4h buckets are UTC 00/04/08/12/16/20 (aggregate.bucket_start), so the bucket
+# ENDS are 04/08/12/16/20/00 and the runs are at HH:50, HH:54, HH:58 of
+# 03/07/11/15/19/23 UTC. The final 10 minutes is the only window whose samples
+# may become a bar (IMPL_PLAN_SH50 §0.3); the 2-minute run is the last retry.
+OnCalendar=*-*-* 03,07,11,15,19,23:50,54,58:00 UTC
+# systemd's default accuracy is 1 minute -- far too coarse here.
+AccuracySec=1s
+RandomizedDelaySec=0
+# A catch-up run after downtime would not be near a bucket end: do not run it.
+Persistent=false
+
+[Install]
+WantedBy=timers.target
