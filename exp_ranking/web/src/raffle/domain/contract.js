@@ -1,25 +1,21 @@
 export const RAFFLE_SCHEMA_VERSION = 3;
-export const RAFFLE_CLASSIFICATION_VERSION = 4;
+export const RAFFLE_CLASSIFICATION_VERSION = 5;
 export const RAFFLE_BOSSES = Object.freeze(["LUCID", "WILL", "SLIME"]);
 export const RAFFLE_JOB_STATUSES = Object.freeze(["queued", "resolving", "fetching", "normalizing", "complete", "partial", "error", "cancelled"]);
 const RESULT_OUTCOMES = new Set(["WIN", "LOSE", "UNKNOWN"]);
 const REWARD_CLASSIFICATIONS = new Set(["NESO", "POWER_CRYSTAL", "COIN", "EQUIPMENT", "FT_ITEM", "ASCENDANT_NESO", "OTHER", "UNKNOWN"]);
 const DROP_CATEGORIES = new Set(["COIN", "EQUIPMENT", "FT_ITEM"]);
+// Season 12 (2026-11-12) renamed the Ascendant layers to "Ascendant Tier 1".."10"
+// (docs/IMPL_PLAN_RAFFLE_ASCENDANT_S12.md). Must match server/raffle-api/normalizer.py
+// ASCENDANT_TIER_BY_BOSS exactly. Lucid Easy / Normal Guardian Angel Slime were removed by the
+// official side; Lotus/Damien/Gloom (Tier 1, 2, 8, 10) are intentionally not distribution targets.
 export const ASCENDANT_TIER_BY_CLEAR = Object.freeze({
-  "LUCID:EASY": "Dawning Ascendant 2",
-  "LUCID:NORMAL": "Mystic Ascendant",
-  "LUCID:HARD": "Divine Ascendant",
-  "WILL:EASY": "Luminous Ascendant",
-  "WILL:NORMAL": "Glorious Ascendant",
-  // docs/IMPL_PLAN_RAFFLE_CHAOS_SLIME.md follow-up (statement-level orchestrator ruling,
-  // 2026-09-03): was "Eternal Ascendant" -- a bare prefix of the real Chaos Guardian Ascendant
-  // layer name, which let the server misattribute a Slime Ascendant win to a Hard Will clear
-  // for a member without their own Hard Will Ascendant history. Must match normalizer.py's
-  // ASCENDANT_TIER_BY_BOSS[("WILL","DIFFICULTY_HARD")] exactly.
-  "WILL:HARD": "Eternal Ascendant Hard Will",
-  // docs/IMPL_PLAN_RAFFLE_CHAOS_SLIME.md: only the Chaos difficulty of Guardian Angel Slime is
-  // a distribution target (LULU-141 user ruling).
-  "SLIME:CHAOS": "Eternal Ascendant Chaos Guardian",
+  "LUCID:NORMAL": "Ascendant Tier 3",
+  "WILL:EASY": "Ascendant Tier 4",
+  "LUCID:HARD": "Ascendant Tier 5",
+  "WILL:NORMAL": "Ascendant Tier 6",
+  "WILL:HARD": "Ascendant Tier 7",
+  "SLIME:CHAOS": "Ascendant Tier 9",
 });
 const INTEGER_PATTERN = /^\d+$/;
 const ITEM_ICON_PATTERN = /^https:\/\/api-static\.msu\.io\/itemimages\/[A-Za-z0-9_./-]+$/;

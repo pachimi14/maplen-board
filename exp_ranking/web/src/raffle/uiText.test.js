@@ -165,20 +165,20 @@ describe("describeRaffleCode", () => {
 
   it("describes ascendant_not_found in human language with the boss and expected tier (LULU: Ascendant layer rename)", () => {
     const text = describeRaffleEntry(
-      { code: "ascendant_not_found", boss: "WILL", bossDifficulty: "HARD", expectedTier: "Eternal Ascendant" },
+      { code: "ascendant_not_found", boss: "WILL", bossDifficulty: "HARD", expectedTier: "Ascendant Tier 7" },
       { t },
     );
     expect(text).not.toBe("ascendant_not_found");
     expect(text).not.toContain("ascendant_not_found");
     expect(text).toContain("Will");
-    expect(text).toContain("Eternal Ascendant");
+    expect(text).toContain("Ascendant Tier 7");
   });
 
   it("never renders the raw ascendant_not_found code across all 6 locales", () => {
     for (const messages of [ja, en]) {
-      const text = describeRaffleCode("ascendant_not_found", { t: makeT(messages), boss: "LUCID", expectedTier: "Divine Ascendant" });
+      const text = describeRaffleCode("ascendant_not_found", { t: makeT(messages), boss: "LUCID", expectedTier: "Ascendant Tier 5" });
       expect(text).not.toBe("ascendant_not_found");
-      expect(text).toContain("Divine Ascendant");
+      expect(text).toContain("Ascendant Tier 5");
     }
   });
 });

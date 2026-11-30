@@ -207,11 +207,11 @@ describe("buildSettlementShareModel", () => {
   it("carries the boss label and round line through untouched when provided", () => {
     const calculation = compositeCalculation();
     const model = buildSettlementShareModel(calculation, memberMap, include, "1.2", t, {
-      bossLabel: "Hard Will + Eternal Ascendant",
+      bossLabel: "Hard Will + Ascendant Tier 7",
       roundLocalText: "2026/8/13(木) 9:00",
       roundUtcText: "00:00 UTC",
     });
-    expect(model.bossLine).toBe("Hard Will + Eternal Ascendant");
+    expect(model.bossLine).toBe("Hard Will + Ascendant Tier 7");
     expect(model.roundLine).toContain("00:00 UTC");
   });
 

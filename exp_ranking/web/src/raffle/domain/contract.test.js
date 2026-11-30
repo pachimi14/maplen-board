@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { RAFFLE_CLASSIFICATION_VERSION, normalizeJobPayload } from "./contract.js";
+import { ASCENDANT_TIER_BY_CLEAR, RAFFLE_CLASSIFICATION_VERSION, normalizeJobPayload } from "./contract.js";
 
 function payload(overrides = {}) {
   return {
@@ -9,7 +9,7 @@ function payload(overrides = {}) {
     status: "complete",
     progress: { completedCharacters: 2, totalCharacters: 2, stage: "complete", elapsedMs: 10 },
     raffleResults: [{ resultId: "result-other-1", memberId: "member-1", raffledAt: "2026-07-30T00:00:00Z", layerName: "Other Layer", bossCode: null, bossName: "Other Boss", outcome: "WIN", rewards: [{ rewardName: "Other Reward", classification: "OTHER", quantity: "1", won: true }] }],
-    clears: [{ clearId: "clear-lucid-hard", boss: "LUCID", bossDifficulty: "HARD", ascendantTier: "Divine Ascendant", partyCount: 2, historyMemberIds: ["member-1"], complete: true, members: [
+    clears: [{ clearId: "clear-lucid-hard", boss: "LUCID", bossDifficulty: "HARD", ascendantTier: "Ascendant Tier 5", partyCount: 2, historyMemberIds: ["member-1"], complete: true, members: [
       { memberId: "member-1", bossNeso: "600", powerCrystalAmount: "100", ascendantNeso: "50", drops: [{ dropId: "coin1", category: "COIN", name: "Phantasma Coin", quantity: "10" }] },
       { memberId: "member-2", bossNeso: "0", powerCrystalAmount: "0", ascendantNeso: "0", drops: [{ dropId: "gear1", category: "EQUIPMENT", name: "Gear", quantity: "1" }] },
     ] }],
@@ -62,7 +62,7 @@ describe("normalizeJobPayload", () => {
 
   it("rejects a boss difficulty and Ascendant tier mismatch", () => {
     const value = payload();
-    value.clears[0].ascendantTier = "Eternal Ascendant";
+    value.clears[0].ascendantTier = "Ascendant Tier 7";
     expect(normalizeJobPayload(value).code).toBe("invalidClear");
   });
 
@@ -72,7 +72,7 @@ describe("normalizeJobPayload", () => {
     const value = payload();
     value.clears[0].boss = "SLIME";
     value.clears[0].bossDifficulty = "CHAOS";
-    value.clears[0].ascendantTier = "Eternal Ascendant Chaos Guardian";
+    value.clears[0].ascendantTier = "Ascendant Tier 9";
     value.clears[0].members.forEach((member) => { member.drops = []; });
     const result = normalizeJobPayload(value);
     expect(result.ok).toBe(true);
@@ -92,7 +92,7 @@ describe("normalizeJobPayload", () => {
     mixed.clears.push(structuredClone(mixed.clears[0]));
     mixed.clears[1].clearId = "clear-lucid-normal-p2";
     mixed.clears[1].bossDifficulty = "NORMAL";
-    mixed.clears[1].ascendantTier = "Mystic Ascendant";
+    mixed.clears[1].ascendantTier = "Ascendant Tier 3";
     mixed.clears[1].historyMemberIds = ["member-2"];
     mixed.clears[1].members.forEach((member) => { member.drops = []; });
     expect(normalizeJobPayload(mixed).ok).toBe(true);
@@ -100,7 +100,7 @@ describe("normalizeJobPayload", () => {
     // same boss+difficulty+partyCount as clears[0] is no longer rejected on that basis alone --
     // two independent clusters can legitimately share it (distinct clearId is what matters).
     mixed.clears[1].bossDifficulty = "HARD";
-    mixed.clears[1].ascendantTier = "Divine Ascendant";
+    mixed.clears[1].ascendantTier = "Ascendant Tier 5";
     expect(normalizeJobPayload(mixed).ok).toBe(true);
   });
 
@@ -221,5 +221,30 @@ describe("normalizeJobPayload memberWallets (LULU-069/LULU-103)", () => {
     expect(normalizeJobPayload(payload()).data.memberWallets).toEqual({});
     expect(normalizeJobPayload(payload({ memberWallets: null })).data.memberWallets).toEqual({});
     expect(normalizeJobPayload(payload({ memberWallets: "not-an-object" })).data.memberWallets).toEqual({});
+  });
+
+  // docs/IMPL_PLAN_RAFFLE_ASCENDANT_S12.md: Season 12 tier table (must equal the server's).
+  it("holds exactly the six Season 12 Ascendant Tier targets and no Lucid Easy", () => {
+    expect(ASCENDANT_TIER_BY_CLEAR).toEqual({
+      "LUCID:NORMAL": "Ascendant Tier 3",
+      "WILL:EASY": "Ascendant Tier 4",
+      "LUCID:HARD": "Ascendant Tier 5",
+      "WILL:NORMAL": "Ascendant Tier 6",
+      "WILL:HARD": "Ascendant Tier 7",
+      "SLIME:CHAOS": "Ascendant Tier 9",
+    });
+    expect(RAFFLE_CLASSIFICATION_VERSION).toBe(5);
+  });
+
+  it("rejects pre-Season 12 tier names, Lucid Easy, and a Tier 10 clear", () => {
+    for (const tier of ["Divine Ascendant", "Ascendant Tier 10", "Ascendant Tier 1"]) {
+      const value = payload();
+      value.clears[0].ascendantTier = tier;
+      expect(normalizeJobPayload(value).code).toBe("invalidClear");
+    }
+    const easy = payload();
+    easy.clears[0].bossDifficulty = "EASY";
+    easy.clears[0].ascendantTier = "Dawning Ascendant 2";
+    expect(normalizeJobPayload(easy).code).toBe("invalidClear");
   });
 });

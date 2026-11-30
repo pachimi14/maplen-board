@@ -7,7 +7,7 @@ function clear(overrides = {}) {
     clearId: "clear-lucid-hard",
     boss: "LUCID",
     bossDifficulty: "HARD",
-    ascendantTier: "Divine Ascendant",
+    ascendantTier: "Ascendant Tier 5",
     complete: true,
     partyCount: 2,
     historyMemberIds: ["member-1"],
@@ -18,12 +18,11 @@ function clear(overrides = {}) {
 
 describe("formatPartyClearTitle", () => {
   it.each([
-    ["LUCID", "EASY", "Dawning Ascendant 2", "Easy Lucid + Dawning Ascendant 2"],
-    ["LUCID", "NORMAL", "Mystic Ascendant", "Normal Lucid + Mystic Ascendant"],
-    ["LUCID", "HARD", "Divine Ascendant", "Hard Lucid + Divine Ascendant"],
-    ["WILL", "EASY", "Luminous Ascendant", "Easy Will + Luminous Ascendant"],
-    ["WILL", "NORMAL", "Glorious Ascendant", "Normal Will + Glorious Ascendant"],
-    ["WILL", "HARD", "Eternal Ascendant", "Hard Will + Eternal Ascendant"],
+    ["LUCID", "NORMAL", "Ascendant Tier 3", "Normal Lucid + Ascendant Tier 3"],
+    ["LUCID", "HARD", "Ascendant Tier 5", "Hard Lucid + Ascendant Tier 5"],
+    ["WILL", "EASY", "Ascendant Tier 4", "Easy Will + Ascendant Tier 4"],
+    ["WILL", "NORMAL", "Ascendant Tier 6", "Normal Will + Ascendant Tier 6"],
+    ["WILL", "HARD", "Ascendant Tier 7", "Hard Will + Ascendant Tier 7"],
   ])("combines %s %s with its Ascendant tier", (boss, bossDifficulty, ascendantTier, expected) => {
     expect(formatPartyClearTitle({ boss, bossDifficulty, ascendantTier })).toBe(expected);
   });
@@ -68,7 +67,7 @@ describe("Party Clear candidates", () => {
       clearId: "clear-will-hard",
       boss: "WILL",
       bossDifficulty: "HARD",
-      ascendantTier: "Eternal Ascendant",
+      ascendantTier: "Ascendant Tier 7",
       partyCount: 2,
       historyMemberIds: ["member-1"],
       members: [
@@ -80,7 +79,7 @@ describe("Party Clear candidates", () => {
       clearId: "clear-will-normal",
       boss: "WILL",
       bossDifficulty: "NORMAL",
-      ascendantTier: "Glorious Ascendant",
+      ascendantTier: "Ascendant Tier 6",
       partyCount: 2,
       historyMemberIds: ["member-2"],
       members: [
@@ -113,7 +112,7 @@ describe("Party Clear candidates", () => {
       clearId: "clear-will-hard",
       boss: "WILL",
       bossDifficulty: "HARD",
-      ascendantTier: "Eternal Ascendant",
+      ascendantTier: "Ascendant Tier 7",
       members: [
         { memberId: "member-1", bossNeso: "0", powerCrystalAmount: "0", ascendantNeso: "0", drops: [] },
         { memberId: "member-2", bossNeso: "0", powerCrystalAmount: "0", ascendantNeso: "0", drops: [] },
@@ -124,7 +123,7 @@ describe("Party Clear candidates", () => {
       clearId: "clear-will-normal",
       boss: "WILL",
       bossDifficulty: "NORMAL",
-      ascendantTier: "Glorious Ascendant",
+      ascendantTier: "Ascendant Tier 6",
       historyMemberIds: ["member-2"],
       members: [
         { memberId: "member-1", bossNeso: "0", powerCrystalAmount: "0", ascendantNeso: "0", drops: [] },
@@ -146,7 +145,7 @@ describe("Party Clear candidates", () => {
       clearId: "clear-will-hard",
       boss: "WILL",
       bossDifficulty: "HARD",
-      ascendantTier: "Eternal Ascendant",
+      ascendantTier: "Ascendant Tier 7",
       members: [
         { memberId: "member-1", bossNeso: "0", powerCrystalAmount: "0", ascendantNeso: "0", drops: [] },
         { memberId: "member-2", bossNeso: "0", powerCrystalAmount: "0", ascendantNeso: "0", drops: [] },
@@ -157,8 +156,8 @@ describe("Party Clear candidates", () => {
   });
 
   it("groups mixed difficulties under the same boss for explicit selection", () => {
-    const hard = clear({ clearId: "clear-will-hard", boss: "WILL", bossDifficulty: "HARD", ascendantTier: "Eternal Ascendant" });
-    const normal = clear({ clearId: "clear-will-normal", boss: "WILL", bossDifficulty: "NORMAL", ascendantTier: "Glorious Ascendant", historyMemberIds: ["member-2"] });
+    const hard = clear({ clearId: "clear-will-hard", boss: "WILL", bossDifficulty: "HARD", ascendantTier: "Ascendant Tier 7" });
+    const normal = clear({ clearId: "clear-will-normal", boss: "WILL", bossDifficulty: "NORMAL", ascendantTier: "Ascendant Tier 6", historyMemberIds: ["member-2"] });
     expect(groupPartyClearCandidates([hard, normal])).toEqual([{ boss: "WILL", clears: [hard, normal] }]);
   });
 
@@ -171,7 +170,7 @@ describe("Party Clear candidates", () => {
       clearId: "clear-will-hard-p5",
       boss: "WILL",
       bossDifficulty: "HARD",
-      ascendantTier: "Eternal Ascendant",
+      ascendantTier: "Ascendant Tier 7",
       partyCount: 5,
       historyMemberIds: ["member-1", "member-2", "member-3", "member-4", "member-5"],
       members: memberIds.map((memberId, index) => ({
@@ -186,7 +185,7 @@ describe("Party Clear candidates", () => {
       clearId: "clear-will-hard-p6",
       boss: "WILL",
       bossDifficulty: "HARD",
-      ascendantTier: "Eternal Ascendant",
+      ascendantTier: "Ascendant Tier 7",
       partyCount: 6,
       historyMemberIds: ["member-6"],
       members: memberIds.map((memberId) => ({

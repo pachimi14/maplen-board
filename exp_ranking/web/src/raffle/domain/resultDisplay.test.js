@@ -17,43 +17,30 @@ describe("raffle result display", () => {
     ]);
   });
   it.each([
-    ["Dawning Ascendant 1", "Dawning 1 - Normal Guardian Angel Slime"],
-    ["Dawning Ascendant 2", "Dawning 2 - Easy Lucid"],
-    ["Blessed Ascendant 1", "Blessed 1 - Hard Lotus"],
-    ["Blessed Ascendant 2", "Blessed 2 - Hard Damien"],
-    ["Mystic Ascendant", "Mystic - Normal Lucid"],
-    ["Luminous Ascendant", "Luminous - Easy Will"],
-    ["Glorious Ascendant", "Glorious - Normal Will"],
-    ["Divine Ascendant", "Divine - Hard Lucid"],
-    ["Eternal Ascendant", "Eternal - Hard Will"],
+    ["Ascendant Tier 1", "Ascendant Tier 1 - Hard Lotus"],
+    ["Ascendant Tier 2", "Ascendant Tier 2 - Hard Damien"],
+    ["Ascendant Tier 3", "Ascendant Tier 3 - Normal Lucid"],
+    ["Ascendant Tier 4", "Ascendant Tier 4 - Easy Will"],
+    ["Ascendant Tier 5", "Ascendant Tier 5 - Hard Lucid"],
+    ["Ascendant Tier 6", "Ascendant Tier 6 - Normal Will"],
+    ["Ascendant Tier 7", "Ascendant Tier 7 - Hard Will"],
+    ["Ascendant Tier 8", "Ascendant Tier 8 - Normal Gloom"],
+    ["Ascendant Tier 9", "Ascendant Tier 9 - Chaos Guardian Angel Slime"],
+    ["Ascendant Tier 10", "Ascendant Tier 10 - Chaos Gloom"],
   ])("labels %s with its corresponding boss", (tier, expected) => {
     expect(formatAscendantTierTitle(`[Ascendant Tier Raffle] ${tier}`)).toBe(expected);
   });
 
-  it("sorts Ascendant results from the highest tier to the lowest", () => {
-    const tiers = [
-      "Blessed Ascendant 1",
-      "Dawning Ascendant 1",
-      "Eternal Ascendant",
-      "Mystic Ascendant",
-      "Divine Ascendant",
-      "Dawning Ascendant 2",
-      "Glorious Ascendant",
-      "Blessed Ascendant 2",
-      "Luminous Ascendant",
-    ];
+  it("shows Ascendant Tier 5 as a natural title and falls back to the bare name for unknown tiers", () => {
+    expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 5")).toBe("Ascendant Tier 5 - Hard Lucid");
+    expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 11")).toBe("Ascendant Tier 11");
+    expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 1")).toBe("Ascendant Tier 1 - Hard Lotus");
+  });
+
+  it("sorts Ascendant results from the highest tier to the lowest, Tier 10 above Tier 9 and Tier 1 last", () => {
+    const tiers = [1, 10, 5, 2, 9, 3, 7, 4, 8, 6].map((n) => `Ascendant Tier ${n}`);
     const sorted = sortAscendantResultsByTier(tiers.map((layerName) => ({ layerName, bossName: "Ascendant Tier Raffle" })));
-    expect(sorted.map((result) => result.layerName)).toEqual([
-      "Eternal Ascendant",
-      "Divine Ascendant",
-      "Glorious Ascendant",
-      "Luminous Ascendant",
-      "Mystic Ascendant",
-      "Blessed Ascendant 2",
-      "Blessed Ascendant 1",
-      "Dawning Ascendant 2",
-      "Dawning Ascendant 1",
-    ]);
+    expect(sorted.map((result) => result.layerName)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => `Ascendant Tier ${n}`));
   });
 
   it("summarizes NESO, Power Crystal face value, and repeated items across raffles", () => {
@@ -121,7 +108,7 @@ describe("raffle result display", () => {
 
   it("extracts difficulty and avoids repeating the boss name", () => {
     expect(splitLayerLabel("[Hard] Lucid", "Lucid")).toEqual({ difficulty: "Hard", detail: "" });
-    expect(splitLayerLabel("[Ascendant Tier Raffle] Divine Ascendant", "Ascendant Tier Raffle")).toEqual({ difficulty: "Ascendant Tier Raffle", detail: "Divine Ascendant" });
+    expect(splitLayerLabel("[Ascendant Tier Raffle] Ascendant Tier 5", "Ascendant Tier Raffle")).toEqual({ difficulty: "Ascendant Tier Raffle", detail: "Ascendant Tier 5" });
   });
 
   it("formats compact labels and exact large quantities", () => {

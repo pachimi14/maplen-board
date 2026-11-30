@@ -9,7 +9,7 @@ import { ASCENDANT_TIER_BY_CLEAR } from "./contract.js";
 
 export const MANUAL_BOSSES = Object.freeze(["LUCID", "WILL", "SLIME"]);
 export const MANUAL_DIFFICULTIES_BY_BOSS = Object.freeze({
-  LUCID: Object.freeze(["EASY", "NORMAL", "HARD"]),
+  LUCID: Object.freeze(["NORMAL", "HARD"]),
   WILL: Object.freeze(["EASY", "NORMAL", "HARD"]),
   // LULU-141: only Chaos Guardian Angel Slime is a distribution target.
   SLIME: Object.freeze(["CHAOS"]),

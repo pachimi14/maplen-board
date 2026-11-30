@@ -147,8 +147,8 @@ def test_normal_will_uses_glorious_ascendant_without_clear_information() -> None
 
 def test_hard_will_resolves_power_crystal_and_ascendant_neso_via_renamed_eternal_layer() -> None:
     # Regression for docs/IMPL_PLAN_RAFFLE_ASCENDANT_MATCH.md: the official API renamed the
-    # single "Eternal Ascendant" layer to "Ascendant Tier 7" / "Eternal Ascendant
-    # Chaos Guardian" (split per boss), which broke exact-match resolution and silently zeroed
+    # single "Eternal Ascendant" layer to a per-boss pair of layers (now "Ascendant Tier 7" /
+    # "Ascendant Tier 9" after Season 12), which broke exact-match resolution and silently zeroed
     # Power Crystal / Ascendant NESO for every Hard Will clear. Both variants are present here
     # to also prove the Hard Will clear selects its own variant, not the Chaos Guardian one.
     request = request_for("m1")
@@ -929,7 +929,7 @@ def test_hard_will_never_absorbs_a_members_chaos_guardian_ascendant_real_data_re
     # 2026-08-27 round): a member with an "Ascendant Tier 9" history but no
     # "Ascendant Tier 7" history of their own cleared both Hard Will and Chaos Slime
     # in the same 6-person party. Before this fix, Hard Will's configured tier
-    # ("Eternal Ascendant", a bare prefix of "Ascendant Tier 9") left exactly
+    # (the old bare "Eternal Ascendant", a prefix of the Chaos Guardian layer) left exactly
     # one prefix-matching candidate for this member -- silently double-counting the same
     # 325,000,000 NESO onto both the Will clear and the Slime clear.
     member_ids = tuple(f"m{index}" for index in range(1, 7))

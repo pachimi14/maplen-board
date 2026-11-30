@@ -32,28 +32,31 @@ export function groupRaffleResultsForDisplay(results) {
   return groups;
 }
 
+// Season 12: Tier number is the rank (higher = better tier). Labels name the boss/difficulty behind each tier.
 const ASCENDANT_BOSS_LABEL_BY_TIER = Object.freeze({
-  "dawning ascendant 1": "Normal Guardian Angel Slime",
-  "dawning ascendant 2": "Easy Lucid",
-  "blessed ascendant 1": "Hard Lotus",
-  "blessed ascendant 2": "Hard Damien",
-  "mystic ascendant": "Normal Lucid",
-  "luminous ascendant": "Easy Will",
-  "glorious ascendant": "Normal Will",
-  "divine ascendant": "Hard Lucid",
-  "eternal ascendant": "Hard Will",
+  "ascendant tier 1": "Hard Lotus",
+  "ascendant tier 2": "Hard Damien",
+  "ascendant tier 3": "Normal Lucid",
+  "ascendant tier 4": "Easy Will",
+  "ascendant tier 5": "Hard Lucid",
+  "ascendant tier 6": "Normal Will",
+  "ascendant tier 7": "Hard Will",
+  "ascendant tier 8": "Normal Gloom",
+  "ascendant tier 9": "Chaos Guardian Angel Slime",
+  "ascendant tier 10": "Chaos Gloom",
 });
 
 const ASCENDANT_TIER_RANK = Object.freeze({
-  "dawning ascendant 1": 1,
-  "dawning ascendant 2": 2,
-  "blessed ascendant 1": 3,
-  "blessed ascendant 2": 4,
-  "mystic ascendant": 5,
-  "luminous ascendant": 6,
-  "glorious ascendant": 7,
-  "divine ascendant": 8,
-  "eternal ascendant": 9,
+  "ascendant tier 1": 1,
+  "ascendant tier 2": 2,
+  "ascendant tier 3": 3,
+  "ascendant tier 4": 4,
+  "ascendant tier 5": 5,
+  "ascendant tier 6": 6,
+  "ascendant tier 7": 7,
+  "ascendant tier 8": 8,
+  "ascendant tier 9": 9,
+  "ascendant tier 10": 10,
 });
 
 function ascendantTierName(layerName, bossName = "Ascendant Tier Raffle") {

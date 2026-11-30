@@ -61,6 +61,13 @@ describe("manual entry storage (LULU-145)", () => {
     expect(saveManualEntries(ROUND, ["CHARa"], fullBosses(), { backend: throwing, now: T0 })).toEqual({ ok: false, code: "writeFailed" });
   });
 
+  it("drops a previously saved Lucid Easy difficulty so the default applies (Season 12)", () => {
+    expect(sanitizeManualBosses({ LUCID: { difficulty: "EASY" }, WILL: { difficulty: "EASY" } })).toEqual({
+      LUCID: { entriesByAssetKey: {} },
+      WILL: { difficulty: "EASY", entriesByAssetKey: {} },
+    });
+  });
+
   it("drops malformed fields but keeps the valid ones", () => {
     expect(sanitizeManualBosses({
       LUCID: { difficulty: "CHAOS", include: { coin: "yes", box: false }, entriesByAssetKey: { CHARa: { bossNeso: 5, ascendantNeso: "7", equipment: [{ name: "no id" }, { rowId: "r", name: 3, saleNeso: "1" }] }, CHARb: "bad" } },

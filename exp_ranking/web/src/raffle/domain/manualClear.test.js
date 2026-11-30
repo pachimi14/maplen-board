@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MANUAL_ITEM_KEYS_BY_BOSS, buildManualClear, partySessionFromMembers } from "./manualClear.js";
+import { MANUAL_DIFFICULTIES_BY_BOSS, MANUAL_ITEM_KEYS_BY_BOSS, buildManualClear, partySessionFromMembers } from "./manualClear.js";
 import { combineSelectedPartyClears, formatPartyClearTitle, requiresDistributionConfirmation } from "./partyClears.js";
 import { reclassifyBoxDrops } from "./boxDrops.js";
 import { calculateSettlement } from "./settlement.js";
@@ -51,12 +51,12 @@ describe("buildManualClear -- shape", () => {
       labels: { equipment: "Equipment drop" },
     });
     expect(clear.clearId).toBe("manual-will-hard");
-    expect(clear).toMatchObject({ boss: "WILL", bossDifficulty: "HARD", ascendantTier: "Eternal Ascendant Hard Will", partyCount: 2, complete: true, excludedRewards: [] });
+    expect(clear).toMatchObject({ boss: "WILL", bossDifficulty: "HARD", ascendantTier: "Ascendant Tier 7", partyCount: 2, complete: true, excludedRewards: [] });
     expect(clear.historyMemberIds).toEqual(["member-1", "member-2"]);
     expect(clear.sourceClears).toHaveLength(1);
     expect(clear.sourceClears[0].clearId).toBe(clear.clearId);
     expect(requiresDistributionConfirmation(clear.sourceClears[0])).toBe(false);
-    expect(formatPartyClearTitle(clear.sourceClears[0])).toBe("Hard Will + Eternal Ascendant Hard Will");
+    expect(formatPartyClearTitle(clear.sourceClears[0])).toBe("Hard Will + Ascendant Tier 7");
     expect(Object.keys(clear).sort()).toEqual(expect.arrayContaining(Object.keys(combineSelectedPartyClears([{ ...clear.sourceClears[0] }], ["member-1", "member-2"])).sort()));
     expect(clear.members[0]).toEqual({
       memberId: "member-1",
@@ -90,14 +90,14 @@ describe("buildManualClear -- shape", () => {
     const everything = { bossNeso: "1", ascendantNeso: "2", powerCrystalAmount: "3", coinQuantity: "1", ftItemQuantity: "1", equipment: [{ rowId: "e" }], box: [{ rowId: "b" }] };
     const slime = buildManualClear({ boss: "SLIME", difficulty: "HARD", partyOrder: ["member-1"], include: DEFAULT_INCLUDE, entriesByMemberId: { "member-1": everything } });
     expect(slime.clear.bossDifficulty).toBe("CHAOS");
-    expect(slime.clear.ascendantTier).toBe("Eternal Ascendant Chaos Guardian");
+    expect(slime.clear.ascendantTier).toBe("Ascendant Tier 9");
     expect(slime.include).toEqual({ coin: false, equipment: false, ftItem: false, box: true, bossNeso: true, powerCrystal: false, ascendantNeso: true });
     expect(slime.clear.members[0].powerCrystalAmount).toBe("0");
     expect(slime.clear.members[0].drops.map((drop) => drop.category)).toEqual(["BOX"]);
     const lucid = buildManualClear({ boss: "LUCID", difficulty: "NORMAL", partyOrder: ["member-1"], include: { ...DEFAULT_INCLUDE, ftItem: true }, entriesByMemberId: { "member-1": everything } });
     expect(lucid.include.ftItem).toBe(false);
     expect(lucid.clear.members[0].drops.map((drop) => drop.category)).toEqual(["COIN", "EQUIPMENT", "BOX"]);
-    expect(lucid.clear.ascendantTier).toBe("Mystic Ascendant");
+    expect(lucid.clear.ascendantTier).toBe("Ascendant Tier 3");
     expect(MANUAL_ITEM_KEYS_BY_BOSS.WILL).toContain("ftItem");
   });
 
@@ -145,7 +145,7 @@ describe("buildManualClear -- equivalence with the API path (#4)", () => {
       clearId: "api-lucid-hard-4",
       boss: "LUCID",
       bossDifficulty: "HARD",
-      ascendantTier: "Divine Ascendant",
+      ascendantTier: "Ascendant Tier 5",
       partyCount: 4,
       historyMemberIds: partyOrder,
       complete: true,
@@ -198,7 +198,7 @@ describe("buildManualClear -- equivalence with the API path (#4)", () => {
   it("WILL: coin + FT Item (checked) + equipment, custom tax/share rules", () => {
     const partyOrder = PARTY;
     const apiClear = {
-      clearId: "api-will-normal-6", boss: "WILL", bossDifficulty: "NORMAL", ascendantTier: "Glorious Ascendant", partyCount: 6,
+      clearId: "api-will-normal-6", boss: "WILL", bossDifficulty: "NORMAL", ascendantTier: "Ascendant Tier 6", partyCount: 6,
       historyMemberIds: partyOrder, complete: true, excludedRewards: [],
       members: [
         apiMember("member-1", { bossNeso: "5000000", drops: [{ dropId: "w-coin", category: "COIN", name: "Arachno Coin", quantity: "4" }] }),
@@ -227,7 +227,7 @@ describe("buildManualClear -- equivalence with the API path (#4)", () => {
   it("SLIME: boss NESO + Ascendant + Box rows (API default include vs manual masked include)", () => {
     const partyOrder = PARTY.slice(0, 3);
     const apiClear = {
-      clearId: "api-slime-chaos-3", boss: "SLIME", bossDifficulty: "CHAOS", ascendantTier: "Eternal Ascendant Chaos Guardian", partyCount: 3,
+      clearId: "api-slime-chaos-3", boss: "SLIME", bossDifficulty: "CHAOS", ascendantTier: "Ascendant Tier 9", partyCount: 3,
       historyMemberIds: partyOrder, complete: true, excludedRewards: [],
       members: [
         apiMember("member-1", { bossNeso: "9000000", drops: [{ dropId: "s-box-1", category: "EQUIPMENT", name: "Chaos Ring Box", quantity: "1" }, { dropId: "s-box-2", category: "EQUIPMENT", name: "Chaos Ring Box", quantity: "1" }] }),
@@ -270,4 +270,11 @@ describe("buildManualClear -- numeric golden (#5)", () => {
     expect(result.transfers.map((transfer) => transfer.amount)).toEqual(["14916684", "14916683", "14916683", "14916683", "14916683"]);
     expect(result.transfers.every((transfer) => transfer.fromMemberId === "member-1")).toBe(true);
   });
+
+describe("Season 12 manual difficulties", () => {
+  it("offers no Easy difficulty for Lucid, keeping Will Easy", () => {
+    expect(MANUAL_DIFFICULTIES_BY_BOSS.LUCID).toEqual(["NORMAL", "HARD"]);
+    expect(MANUAL_DIFFICULTIES_BY_BOSS.WILL).toEqual(["EASY", "NORMAL", "HARD"]);
+  });
+});
 });

@@ -8,7 +8,7 @@
   },
   "expectedJob": {
     "schemaVersion": 3,
-    "classificationVersion": 4,
+    "classificationVersion": 5,
     "status": "complete",
     "progress": { "completedCharacters": 1, "totalCharacters": 1, "stage": "complete", "elapsedMs": 10 },
     "raffleResults": [
