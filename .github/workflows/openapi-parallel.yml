@@ -1,0 +1,151 @@
+name: openapi-parallel
+
+# One-day parallel run of the Open API path against the legacy path's snapshot
+# (IMPL_PLAN_ranking-openapi.md criteria #3 and #4). Writes NOTHING to production:
+# the Release DB is only downloaded, the openapi path runs on a throwaway copy,
+# no deploy / commit / cache save / Release upload. DBs are not uploaded.
+# Manual only. The API key is passed through env and never printed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot_date:
+        description: "Ranking day YYYY-MM-DD (empty = current UTC date minus 1)"
+        type: string
+        default: ""
+      max_failures:
+        description: "Characters allowed to fail before update_from_openapi refuses to write"
+        type: string
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openapi-parallel
+  cancel-in-progress: false
+
+jobs:
+  parallel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      WORK: ${{ github.workspace }}/work
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # No `cache:` here on purpose: setup-python's pip cache would be saved on exit.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install bot dependencies
+        working-directory: exp_ranking/bot
+        run: pip install -r requirements.txt
+
+      - name: Resolve target day
+        id: day
+        working-directory: exp_ranking/bot
+        env:
+          INPUT_DATE: ${{ inputs.snapshot_date }}
+          INPUT_MAX_FAILURES: ${{ inputs.max_failures }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import date, datetime, timezone
+          from ranking_day import ranking_day_from_fetch
+
+          raw = os.environ["INPUT_DATE"].strip()
+          day = date.fromisoformat(raw).isoformat() if raw else ranking_day_from_fetch(datetime.now(timezone.utc))
+          mf = os.environ["INPUT_MAX_FAILURES"].strip() or "0"
+          if not mf.isdigit():
+              raise SystemExit(f"max_failures must be a non-negative integer: {mf!r}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print(f"day={day}", file=out)
+              print(f"max_failures={int(mf)}", file=out)
+          print(f"target day: {day}  max_failures: {int(mf)}")
+          PY
+
+      # Download only: no upload_asset / sync_db_to_release is ever called.
+      - name: Download Release DB (read-only)
+        working-directory: exp_ranking/bot
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p "$WORK/out"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from release_store import _gunzip_file, download_current_asset
+
+          work = Path(os.environ["WORK"])
+          gz = work / "ranking.db.gz"
+          if not download_current_asset(gz):
+              raise SystemExit("Release DB asset does not exist")
+          _gunzip_file(gz, work / "orig.sqlite")
+          print("orig.sqlite bytes:", (work / "orig.sqlite").stat().st_size)
+          PY
+
+      - name: Prepare openapi-path starting copy
+        working-directory: exp_ranking/bot
+        env:
+          DAY: ${{ steps.day.outputs.day }}
+        run: |
+          python compare_paths.py prepare --src "$WORK/orig.sqlite" --dst "$WORK/copy.sqlite" \
+            --date "$DAY" --min-rows 10000
+
+      - name: Run openapi path on the copy
+        working-directory: exp_ranking/bot
+        env:
+          MSU_OPEN_API_KEY: ${{ secrets.MSU_OPEN_API_KEY }}
+          DAY: ${{ steps.day.outputs.day }}
+          MAX_FAILURES: ${{ steps.day.outputs.max_failures }}
+        run: |
+          set +x
+          if [ -z "$MSU_OPEN_API_KEY" ]; then
+            echo "secret MSU_OPEN_API_KEY is not set" >&2
+            exit 1
+          fi
+          python update_from_openapi.py --db "$WORK/copy.sqlite" --snapshot-date "$DAY" \
+            --allow-late --max-failures "$MAX_FAILURES" > "$WORK/out/update_summary.json"
+
+      - name: Compare both paths
+        working-directory: exp_ranking/bot
+        env:
+          DAY: ${{ steps.day.outputs.day }}
+        run: |
+          set +e
+          python compare_paths.py --a "$WORK/orig.sqlite" --b "$WORK/copy.sqlite" --date "$DAY" \
+            > "$WORK/out/compare_report.json"
+          rc=$?
+          set -e
+          python - <<'PY'
+          import json, os
+          out = os.path.join(os.environ["WORK"], "out")
+          r = json.load(open(os.path.join(out, "compare_report.json"), encoding="utf-8"))
+          u = json.load(open(os.path.join(out, "update_summary.json"), encoding="utf-8"))
+          st = r["exp_increase_stats"]
+          print("snapshot_date:", r["snapshot_date"])
+          print("common:", r["common"], "only_in_a:", r["only_in_a"], "only_in_b:", r["only_in_b"])
+          print("exp_decrease:", r["exp_decrease"], "level_decrease:", r["level_decrease"], "level_differs:", r["level_differs"])
+          print("rank_match_rate:", r["rank_match_rate"], "raw:", r["info_raw_rank_match_rate"])
+          print("exp_increase_stats:", {k: st[k] for k in ("count", "sum", "median", "p95", "max")})
+          print("fetched_at_gap_minutes:", r["fetched_at_gap_minutes"])
+          print("update: requests", u.get("requests"), "n429", u.get("n429"),
+                "duration_sec", u.get("duration_sec"), "failed", u.get("failed"))
+          print("pass:", r["pass"], r["problems"])
+          PY
+          exit $rc
+
+      - name: Upload reports (no databases)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-parallel-${{ steps.day.outputs.day }}
+          path: work/out/
+          if-no-files-found: ignore
