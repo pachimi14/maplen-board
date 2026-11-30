@@ -4,6 +4,10 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# IMPL_PLAN_SH49: msu.io answers 403 to the VPS, so the group/item listing is
+# read from data/discovery_roster.json (placed by scripts/ingest_roster.py after
+# the PC runs ops/fetch_discovery_roster.py). Only the Open API is called here.
+# Without --roster this unit falls back to msu.io and fails with 403.
 # One-shot, NOT a daemon -- same "ワンショット + timer" discipline as
 # sf-history-update.service.example (design §5.2 / OPS-1's lesson).
 # IMPL_PLAN_SH32 §0 F8: a full run walks 472 items (~4 minutes, measured).
@@ -17,7 +21,7 @@ Environment=SF_HISTORY_DB_PATH=/home/botuser/apps/lulumi-tools-sf-history/data/s
 # server/raffle-api's deploy docs and this service's own README.md. Never
 # paste the key value into this unit file.
 EnvironmentFile=/etc/lulumi-tools/sf-history-discovery.env
-ExecStart=/home/botuser/apps/lulumi-tools-sf-history/.venv/bin/python scripts/scan_discovery.py
+ExecStart=/home/botuser/apps/lulumi-tools-sf-history/.venv/bin/python scripts/scan_discovery.py --roster data/discovery_roster.json
 NoNewPrivileges=true
 PrivateTmp=true
 

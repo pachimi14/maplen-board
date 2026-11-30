@@ -126,3 +126,85 @@ schtasks /delete /tn LulumiSfDailyFetch /f
 
 `sf-history-update.timer` fails every 4 hours under the 403 and keeps `systemctl --failed` dirty. The plan
 recommends stopping it (`systemctl disable --now sf-history-update.timer`; `enable --now` restores it).
+
+---
+
+# Discovery roster (new equipment) -- manual, from the PC (IMPL_PLAN_SH49)
+
+msu.io's group / item listings return 403 to the VPS, so the VPS discovery scan reads them from a
+roster file. When new equipment has been added, run ONE command on this PC; the VPS then starts
+tracking the new item's price formation. The PC does not need to stay on.
+
+```
+PC: ops\fetch_discovery_roster.py  -> data\discovery_roster.json -> ssh (roster-only key, forced command)
+VPS: scripts/ingest_roster.py (validates with scan_discovery.load_roster, atomic replace)
+VPS timer: scan_discovery.py --roster data/discovery_roster.json  (Open API only)
+```
+
+The roster is all-or-nothing: if any group's item listing fails, nothing is saved or sent (exit 2) and the
+previous roster stays. No API key is needed on the PC. About 85 requests.
+
+## R1. One-time: roster-only key (user only; never commit a private key)
+
+This key is separate from the price key (`SF_DELIVER_SSH_KEY`); do not reuse it.
+
+1. PC: `ssh-keygen -t ed25519 -f %USERPROFILE%\.ssh\lulumi_sf_roster -N ""`
+2. VPS wrapper `/home/botuser/bin/ingest_roster.sh` (chmod 755, owner botuser):
+   ```
+   #!/bin/sh
+   exec /home/botuser/apps/lulumi-tools-sf-history/.venv/bin/python \
+     /home/botuser/apps/lulumi-tools-sf-history/scripts/ingest_roster.py \
+     --out /home/botuser/apps/lulumi-tools-sf-history/data/discovery_roster.json
+   ```
+3. Add the PUBLIC key to `botuser`'s `authorized_keys` as one line:
+   `command="/home/botuser/bin/ingest_roster.sh",restrict ssh-ed25519 AAAA... lulumi-sf-roster`
+4. Trust the host once: `ssh -i %USERPROFILE%\.ssh\lulumi_sf_roster botuser@163.44.118.206`
+5. Copy `scripts/ingest_roster.py` and the new `scripts/scan_discovery.py` to the VPS deploy dir.
+6. PC: `setx SF_ROSTER_SSH_KEY "%USERPROFILE%\.ssh\lulumi_sf_roster"` (`SF_ROSTER_TARGET` defaults to
+   `botuser@163.44.118.206`). Open a new terminal afterwards.
+
+## R2. Run by hand when equipment is added
+
+```
+cd server\sf-history
+python ops\fetch_discovery_roster.py --dry-run      # route/config only
+python ops\fetch_discovery_roster.py --no-deliver   # fetch + save only
+ops\fetch_discovery_roster.bat                      # fetch + save + send (double-click works; the window stays open)
+```
+
+The screen shows group / item counts and the diff against the previous roster (`+ item added`,
+`- item gone`, or "first run") BEFORE the file is replaced. Exit codes: 0 ok / 2 fetch failed (nothing
+saved) / 3 saved but NOT sent (key not set) / 4 send failed. If msu.io answers 403/429 to the PC, stop
+and report; do not work around it.
+
+## R3. Make the VPS scan use the roster, then scan right away
+
+1. Replace the scan service / timer with the `--roster` versions (`deploy/sf-history-discovery-scan.*.example`),
+   `systemctl daemon-reload`. The scan frequency is your decision (example: every 4 hours).
+2. Run one scan now without printing the API key (systemd reads the EnvironmentFile; the value never
+   appears on screen or in shell history):
+   ```
+   sudo systemd-run --wait --pipe --collect --uid=botuser --gid=botuser \
+     -p EnvironmentFile=/etc/lulumi-tools/sf-history-discovery.env \
+     -p WorkingDirectory=/home/botuser/apps/lulumi-tools-sf-history \
+     -p NoNewPrivileges=true -p PrivateTmp=true \
+     /home/botuser/apps/lulumi-tools-sf-history/.venv/bin/python scripts/scan_discovery.py --roster data/discovery_roster.json
+   ```
+   Or, once the service is updated: `sudo systemctl start sf-history-discovery-scan.service`.
+
+## R4. Check
+
+Expect exit status 0 and on stderr `roster fetchedAt=...` plus `groups=N items=M failed=0 ... x429=0`. Then:
+
+```
+sqlite3 /home/botuser/apps/lulumi-tools-sf-history/data/sf_price_history.sqlite \
+ "SELECT id,run_at,groups_total,items_total,items_failed,monitored_groups FROM sf_discovery_scan_runs ORDER BY id DESC LIMIT 2;
+  SELECT representative_item_id,item_name,equip_part_type,steps_consistent,is_active,first_seen_at,last_scan_at
+    FROM sf_discovery_monitored_groups WHERE is_active=1 ORDER BY first_seen_at DESC;"
+```
+
+The new equipment's group should be `is_active=1` with a fresh `first_seen_at`. A rejected roster leaves
+the old file and the DB untouched (the receiver exits 2 with `ingest_roster: rejected`).
+
+Rollback: remove `--roster` from the service (back to the old behaviour, 403). Deleting the roster file and
+the roster key affects neither prices nor the 5-minute poll.

@@ -1,5 +1,5 @@
 [Unit]
-Description=Run sf-history-discovery-scan.service once a day
+Description=Run sf-history-discovery-scan.service (see OnCalendar)
 
 [Timer]
 # IMPL_PLAN_SH32 §2 A: once a day is enough for the *judgment* (which
@@ -9,7 +9,12 @@ Description=Run sf-history-discovery-scan.service once a day
 # -group list itself up to date. Offset/RandomizedDelaySec chosen to avoid
 # colliding with sf-history-update.timer.example's :43 slots and to run once
 # the day has clearly turned over.
-OnCalendar=*-*-* 02:17:00
+# IMPL_PLAN_SH49 §0.4: with --roster the scan is Open API only (472 requests).
+# Recommended: every 4 hours (472 x 6 = 2,832 req/day, 5.7% of the daily limit).
+# The FREQUENCY IS THE USER'S DECISION -- this example is not applied by itself.
+OnCalendar=*-*-* 00/4:17:00
+# Previous example (once a day):
+# OnCalendar=*-*-* 02:17:00
 Persistent=true
 RandomizedDelaySec=180
 
