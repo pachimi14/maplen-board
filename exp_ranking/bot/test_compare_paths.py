@@ -120,3 +120,24 @@ def test_undiscovered_entrant_shifts_raw_ranks_but_not_the_gated_rate(tmp_path: 
     assert r["info_raw_rank_match_rate"] == 0.0
     assert r["rank_match_rate"] == 1.0
     assert C.verdict(r, 0.99) == []
+
+
+def test_exp_increase_distribution_and_fetch_gap(tmp_path: Path) -> None:
+    base = [(f"K{i}", 250 - i, 1000, "x") for i in range(1, 6)]
+    a = _db(tmp_path, "a.sqlite", base, "2026-11-30T00:10:00+00:00")
+    # increases: 10, 20, 30, 40, 100 for K1..K5 ; K6 would be unchanged but absent
+    later = [(k, lvl, 1000 + inc, j) for (k, lvl, _, j), inc in zip(base, [10, 20, 30, 40, 100])]
+    b = _db(tmp_path, "b.sqlite", later, "2026-11-30T00:40:30+00:00")
+    r = _report(a, b)
+    st = r["exp_increase_stats"]
+    assert (st["count"], st["sum"], st["median"], st["max"]) == (5, 200, 30, 100)
+    assert st["p95"] == 100  # nearest rank: ceil(0.95*5)=5th value
+    assert [t["assetKey"] for t in st["top"][:2]] == ["K5", "K4"]
+    assert r["fetched_at_gap_minutes"] == 30.5
+    assert C.verdict(r, 0.99) == []  # increases never fail the verdict
+
+
+def test_exp_increase_stats_empty_and_p95_nearest_rank() -> None:
+    assert C.increase_stats([], 3)["count"] == 0
+    st = C.increase_stats([(f"k{i}", i) for i in range(1, 21)], 3)  # 1..20
+    assert st["p95"] == 19 and st["median"] == 10.5 and [t["increase"] for t in st["top"]] == [20, 19, 18]

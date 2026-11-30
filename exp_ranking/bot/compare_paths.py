@@ -29,6 +29,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import statistics
+from datetime import datetime
 import sqlite3
 import sys
 from pathlib import Path
@@ -72,6 +75,26 @@ def load_day(db_path: Path, snapshot_date: str) -> tuple[dict[str, Row], str]:
     return out, fetched
 
 
+def _minutes_between(early: str, late: str) -> float | None:
+    try:
+        return round((datetime.fromisoformat(late) - datetime.fromisoformat(early)).total_seconds() / 60, 2)
+    except ValueError:
+        return None
+
+
+def increase_stats(increases: list[tuple[str, int]], samples: int) -> dict[str, Any]:
+    """Sum / median / p95 (nearest rank) / max of exp increases, plus the top ``samples``."""
+    if not increases:
+        return {"count": 0, "sum": 0, "median": None, "p95": None, "max": None, "top": []}
+    amounts = sorted(v for _, v in increases)
+    p95 = amounts[max(0, math.ceil(0.95 * len(amounts)) - 1)]
+    top = sorted(increases, key=lambda kv: (-kv[1], kv[0]))[:samples]
+    return {
+        "count": len(amounts), "sum": sum(amounts), "median": statistics.median(amounts),
+        "p95": p95, "max": amounts[-1], "top": [{"assetKey": k, "increase": v} for k, v in top],
+    }
+
+
 def compare(a: dict[str, Row], b: dict[str, Row], fetched_a: str, fetched_b: str, samples: int = 10) -> dict[str, Any]:
     # `earlier` is the side fetched first; ties are treated as a-first.
     a_first = fetched_a <= fetched_b
@@ -82,6 +105,7 @@ def compare(a: dict[str, Row], b: dict[str, Row], fetched_a: str, fetched_b: str
     exp_dec: list[dict[str, Any]] = []
     lvl_dec: list[dict[str, Any]] = []
     exp_inc = lvl_diff = 0
+    increases: list[tuple[str, int]] = []
     rank_ok = raw_rank_ok = fluct_ok = job_ok = image_ok = name_ok = 0
     rank_mismatch: list[dict[str, Any]] = []
     # position among the common characters, in each side's own stored order
@@ -94,6 +118,7 @@ def compare(a: dict[str, Row], b: dict[str, Row], fetched_a: str, fetched_b: str
             exp_dec.append({"assetKey": key, "early_exp": early["exp"], "late_exp": late["exp"]})
         elif late["exp"] > early["exp"]:
             exp_inc += 1
+            increases.append((key, late["exp"] - early["exp"]))
         if late["level"] < early["level"]:
             lvl_dec.append({"assetKey": key, "early_level": early["level"], "late_level": late["level"]})
         if ra["level"] != rb["level"]:
@@ -120,6 +145,10 @@ def compare(a: dict[str, Row], b: dict[str, Row], fetched_a: str, fetched_b: str
         "earlier_fetch": "a" if a_first else "b",
         "exp_decrease": len(exp_dec), "exp_decrease_sample": exp_dec[:samples],
         "exp_increase": exp_inc,
+        "exp_increase_stats": increase_stats(increases, samples),
+        "fetched_at_gap_minutes": (
+            _minutes_between(fetched_a, fetched_b) if a_first else _minutes_between(fetched_b, fetched_a)
+        ),
         "level_decrease": len(lvl_dec), "level_decrease_sample": lvl_dec[:samples],
         "level_differs": lvl_diff,
         "rank_match": rank_ok, "rank_match_rate": rate(rank_ok),
