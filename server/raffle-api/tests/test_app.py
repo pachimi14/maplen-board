@@ -310,7 +310,7 @@ def test_power_crystal_direct_item_id_needs_no_metadata_and_is_not_fetched() -> 
         def get_layers_static(self):
             return [
                 {"layerId": 205041, "boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_HARD", "raffleLayerName": "Hard Lucid"}},
-                {"layerId": 900001, "contents": {"groupName": "Divine Ascendant", "layerName": "Divine Ascendant"}},
+                {"layerId": 900001, "contents": {"groupName": "Ascendant Tier 5", "layerName": "Ascendant Tier 5"}},
             ]
 
         def get_character_private(self, asset_key):

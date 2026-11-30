@@ -54,7 +54,7 @@
         "clearId": "fixture-lucid",
         "boss": "LUCID",
         "bossDifficulty": "HARD",
-        "ascendantTier": "Divine Ascendant",
+        "ascendantTier": "Ascendant Tier 5",
         "partyCount": 1,
         "historyMemberIds": [
           "member-1"
@@ -77,7 +77,7 @@
         "clearId": "fixture-will",
         "boss": "WILL",
         "bossDifficulty": "HARD",
-        "ascendantTier": "Eternal Ascendant Hard Will",
+        "ascendantTier": "Ascendant Tier 7",
         "partyCount": 1,
         "historyMemberIds": [
           "member-1"
@@ -100,7 +100,7 @@
         "clearId": "fixture-slime",
         "boss": "SLIME",
         "bossDifficulty": "CHAOS",
-        "ascendantTier": "Eternal Ascendant Chaos Guardian",
+        "ascendantTier": "Ascendant Tier 9",
         "partyCount": 1,
         "historyMemberIds": [
           "member-1"

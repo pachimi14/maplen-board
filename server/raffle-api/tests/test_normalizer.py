@@ -19,13 +19,13 @@ def test_fixture_result_keeps_all_visible_results_but_scopes_settlement_clear() 
     assert {clear["boss"] for clear in result["clears"]} == {"LUCID", "WILL", "SLIME"}
     lucid = result["clears"][0]
     assert lucid["bossDifficulty"] == "HARD"
-    assert lucid["ascendantTier"] == "Divine Ascendant"
+    assert lucid["ascendantTier"] == "Ascendant Tier 5"
     assert lucid["members"][0]["bossNeso"] == "600"
     assert lucid["members"][0]["drops"][0]["category"] == "COIN"
     assert {entry["bossName"] for entry in result["raffleResults"]} == {"Lucid", "Will", "Other Boss"}
     slime = next(clear for clear in result["clears"] if clear["boss"] == "SLIME")
     assert slime["bossDifficulty"] == "CHAOS"
-    assert slime["ascendantTier"] == "Eternal Ascendant Chaos Guardian"
+    assert slime["ascendantTier"] == "Ascendant Tier 9"
     assert slime["members"][0]["bossNeso"] == "0"
     assert slime["members"][0]["powerCrystalAmount"] == "0"
 
@@ -33,12 +33,11 @@ def test_fixture_result_keeps_all_visible_results_but_scopes_settlement_clear() 
 @pytest.mark.parametrize(
     ("boss_name", "difficulty", "expected"),
     [
-        ("Lucid", "DIFFICULTY_EASY", ("EASY", "Dawning Ascendant 2")),
-        ("Lucid", "DIFFICULTY_NORMAL", ("NORMAL", "Mystic Ascendant")),
-        ("Lucid", "DIFFICULTY_HARD", ("HARD", "Divine Ascendant")),
-        ("Will", "DIFFICULTY_EASY", ("EASY", "Luminous Ascendant")),
-        ("Will", "DIFFICULTY_NORMAL", ("NORMAL", "Glorious Ascendant")),
-        ("Will", "DIFFICULTY_HARD", ("HARD", "Eternal Ascendant Hard Will")),
+        ("Lucid", "DIFFICULTY_NORMAL", ("NORMAL", "Ascendant Tier 3")),
+        ("Lucid", "DIFFICULTY_HARD", ("HARD", "Ascendant Tier 5")),
+        ("Will", "DIFFICULTY_EASY", ("EASY", "Ascendant Tier 4")),
+        ("Will", "DIFFICULTY_NORMAL", ("NORMAL", "Ascendant Tier 6")),
+        ("Will", "DIFFICULTY_HARD", ("HARD", "Ascendant Tier 7")),
     ],
 )
 def test_all_distributable_boss_difficulties_map_to_ascendant_tiers(
@@ -46,6 +45,11 @@ def test_all_distributable_boss_difficulties_map_to_ascendant_tiers(
 ) -> None:
     layer = {"boss": {"bossName": boss_name, "difficulty": difficulty}}
     assert _boss_distribution_context(layer) == expected
+
+
+def test_lucid_easy_is_not_a_distribution_target_after_season_12() -> None:
+    # The official side removed Lucid (Easy) from the Ascendant raffle (user ruling 2026-11-30).
+    assert _boss_distribution_context({"boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_EASY"}}) is None
 
 def test_live_normalization_displays_all_wins_and_builds_only_complete_lucid_clear() -> None:
     request = request_for("m1", "m2")
@@ -70,7 +74,7 @@ def test_live_normalization_displays_all_wins_and_builds_only_complete_lucid_cle
     }
     layers = [
         {"layerId": 205041, "boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_HARD", "raffleLayerName": "Hard Lucid"}},
-        {"layerId": 900001, "contents": {"groupName": "Divine Ascendant", "layerName": "Divine Ascendant"}},
+        {"layerId": 900001, "contents": {"groupName": "Ascendant Tier 5", "layerName": "Ascendant Tier 5"}},
         {"layerId": 300001, "boss": {"bossName": "Lotus", "raffleLayerName": "Hard Lotus"}},
     ]
     metadata = {
@@ -80,12 +84,12 @@ def test_live_normalization_displays_all_wins_and_builds_only_complete_lucid_cle
         999: {"itemName": "Other Reward", "tier0": "Etc"},
     }
     result = normalize_live_history(request, histories, layers, metadata)
-    assert {entry["bossName"] for entry in result["raffleResults"]} >= {"Lucid", "Lotus", "Divine Ascendant"}
+    assert {entry["bossName"] for entry in result["raffleResults"]} >= {"Lucid", "Lotus", "Ascendant Tier 5"}
     assert all(entry["raffledAt"] == raffle_at for entry in result["raffleResults"])
     assert [clear["boss"] for clear in result["clears"]] == ["LUCID"]
     lucid_clear = result["clears"][0]
     assert lucid_clear["bossDifficulty"] == "HARD"
-    assert lucid_clear["ascendantTier"] == "Divine Ascendant"
+    assert lucid_clear["ascendantTier"] == "Ascendant Tier 5"
     first = lucid_clear["members"][0]
     assert first["bossNeso"] == "9000000"
     assert first["ascendantNeso"] == "12000000"
@@ -126,8 +130,8 @@ def test_normal_will_uses_glorious_ascendant_without_clear_information() -> None
     }
     layers = [
         {"layerId": 205043, "boss": {"bossName": "Will", "difficulty": "DIFFICULTY_NORMAL", "raffleLayerName": "[Normal] Will"}},
-        {"layerId": 308058, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Glorious Ascendant"}},
-        {"layerId": 308059, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Divine Ascendant"}},
+        {"layerId": 308058, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Ascendant Tier 6"}},
+        {"layerId": 308059, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Ascendant Tier 5"}},
     ]
     metadata = {2832960: {"itemName": "1M Power Crystal Coupon"}}
 
@@ -135,7 +139,7 @@ def test_normal_will_uses_glorious_ascendant_without_clear_information() -> None
 
     assert len(result["clears"]) == 1
     assert result["clears"][0]["bossDifficulty"] == "NORMAL"
-    assert result["clears"][0]["ascendantTier"] == "Glorious Ascendant"
+    assert result["clears"][0]["ascendantTier"] == "Ascendant Tier 6"
     member = result["clears"][0]["members"][0]
     assert member["bossNeso"] == "8100000"
     assert member["ascendantNeso"] == "8000000"
@@ -143,7 +147,7 @@ def test_normal_will_uses_glorious_ascendant_without_clear_information() -> None
 
 def test_hard_will_resolves_power_crystal_and_ascendant_neso_via_renamed_eternal_layer() -> None:
     # Regression for docs/IMPL_PLAN_RAFFLE_ASCENDANT_MATCH.md: the official API renamed the
-    # single "Eternal Ascendant" layer to "Eternal Ascendant Hard Will" / "Eternal Ascendant
+    # single "Eternal Ascendant" layer to "Ascendant Tier 7" / "Eternal Ascendant
     # Chaos Guardian" (split per boss), which broke exact-match resolution and silently zeroed
     # Power Crystal / Ascendant NESO for every Hard Will clear. Both variants are present here
     # to also prove the Hard Will clear selects its own variant, not the Chaos Guardian one.
@@ -175,15 +179,15 @@ def test_hard_will_resolves_power_crystal_and_ascendant_neso_via_renamed_eternal
     }
     layers = [
         {"layerId": 205044, "boss": {"bossName": "Will", "difficulty": "DIFFICULTY_HARD", "raffleLayerName": "Hard Will"}},
-        {"layerId": 900101, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Eternal Ascendant Hard Will"}},
-        {"layerId": 900102, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Eternal Ascendant Chaos Guardian"}},
+        {"layerId": 900101, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Ascendant Tier 7"}},
+        {"layerId": 900102, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Ascendant Tier 9"}},
     ]
     metadata = {2832960: {"itemName": "1M Power Crystal Coupon"}}
 
     result = normalize_live_history(request, histories, layers, metadata)
 
     assert len(result["clears"]) == 1
-    assert result["clears"][0]["ascendantTier"] == "Eternal Ascendant Hard Will"
+    assert result["clears"][0]["ascendantTier"] == "Ascendant Tier 7"
     member = result["clears"][0]["members"][0]
     assert member["ascendantNeso"] == "3000000"
     assert member["powerCrystalAmount"] == "6000000"
@@ -349,8 +353,8 @@ def test_mixed_will_difficulties_create_separate_candidates_for_user_selection()
     clears = normalize_live_history(request, histories, layers, {})["clears"]
 
     assert [(clear["bossDifficulty"], clear["ascendantTier"]) for clear in clears] == [
-        ("HARD", "Eternal Ascendant Hard Will"),
-        ("NORMAL", "Glorious Ascendant"),
+        ("HARD", "Ascendant Tier 7"),
+        ("NORMAL", "Ascendant Tier 6"),
     ]
     assert clears[0]["historyMemberIds"] == ["m1", "m2", "m3", "m4"]
     assert clears[1]["historyMemberIds"] == ["m5", "m6"]
@@ -434,7 +438,7 @@ def test_two_disjoint_same_size_groups_both_resolve_independently() -> None:
     # No Ascendant-tier history is fed into this fixture, so every resolved clear also raises
     # `ascendant_not_found` (fail-visible instead of a silent 0 -- see
     # docs/IMPL_PLAN_RAFFLE_ASCENDANT_MATCH.md S2).
-    assert result["warnings"] == [{"code": "ascendant_not_found", "boss": "WILL", "bossDifficulty": "HARD", "expectedTier": "Eternal Ascendant Hard Will"}] * 3
+    assert result["warnings"] == [{"code": "ascendant_not_found", "boss": "WILL", "bossDifficulty": "HARD", "expectedTier": "Ascendant Tier 7"}] * 3
 
 
 def test_same_member_repeating_at_the_same_party_size_appears_in_both_well_separated_clusters() -> None:
@@ -605,7 +609,7 @@ def test_ascendant_power_crystal_direct_item_id_amount_equals_quantity() -> None
     }
     layers = [
         {"layerId": 205044, "boss": {"bossName": "Will", "difficulty": "DIFFICULTY_HARD", "raffleLayerName": "Hard Will"}},
-        {"layerId": 900101, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Eternal Ascendant Hard Will"}},
+        {"layerId": 900101, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Ascendant Tier 7"}},
     ]
 
     result = normalize_live_history(request, histories, layers, {})
@@ -638,7 +642,7 @@ def test_legacy_power_crystal_coupon_still_recalculates_the_same_way() -> None:
     }
     layers = [
         {"layerId": 205044, "boss": {"bossName": "Will", "difficulty": "DIFFICULTY_HARD", "raffleLayerName": "Hard Will"}},
-        {"layerId": 900101, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Eternal Ascendant Hard Will"}},
+        {"layerId": 900101, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Ascendant Tier 7"}},
     ]
     metadata = {2832960: {"itemName": "10M Power Crystal Coupon"}}
 
@@ -740,7 +744,7 @@ def test_chaos_slime_clear_generates_with_zero_coin_and_power_crystal() -> None:
     }
     layers = [
         {"layerId": 205045, "boss": {"bossName": "Guardian Angel Slime", "difficulty": "DIFFICULTY_CHAOS", "raffleLayerName": "Chaos Guardian Angel Slime"}},
-        {"layerId": 900201, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Eternal Ascendant Chaos Guardian"}},
+        {"layerId": 900201, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Ascendant Tier 9"}},
     ]
 
     result = normalize_live_history(request, histories, layers, {})
@@ -749,7 +753,7 @@ def test_chaos_slime_clear_generates_with_zero_coin_and_power_crystal() -> None:
     clear = result["clears"][0]
     assert clear["boss"] == "SLIME"
     assert clear["bossDifficulty"] == "CHAOS"
-    assert clear["ascendantTier"] == "Eternal Ascendant Chaos Guardian"
+    assert clear["ascendantTier"] == "Ascendant Tier 9"
     member = clear["members"][0]
     assert member["bossNeso"] == "0"
     assert member["ascendantNeso"] == "325000000"
@@ -780,7 +784,7 @@ def test_chaos_slime_ring_box_won_from_ascendant_classifies_as_equipment_drop() 
     }
     layers = [
         {"layerId": 205045, "boss": {"bossName": "Guardian Angel Slime", "difficulty": "DIFFICULTY_CHAOS", "raffleLayerName": "Chaos Guardian Angel Slime"}},
-        {"layerId": 900201, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Eternal Ascendant Chaos Guardian"}},
+        {"layerId": 900201, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Ascendant Tier 9"}},
     ]
     metadata = {2358012: {"itemName": "Rank 1 Special Skill Ring Box", "tier0": "Consumable", "tier1": "Voucher"}}
 
@@ -796,7 +800,7 @@ def test_chaos_slime_ring_box_won_from_ascendant_classifies_as_equipment_drop() 
 def test_ascendant_ring_box_surfaces_as_equipment_drop_for_lucid_too() -> None:
     # Orchestrator follow-up ruling (2026-09-03): a class-wide regression, not Slime-specific.
     # Independent verification found this already happening in production -- pachimi won a
-    # Rank 3 Special Skill Ring Box (itemId 2358014) from Divine Ascendant (Hard Lucid's own
+    # Rank 3 Special Skill Ring Box (itemId 2358014) from Ascendant Tier 5 (Hard Lucid's own
     # Ascendant tier) on 2026-08-27, and it never surfaced anywhere (not a drop, not
     # excludedRewards) before this fix. Reproduces that exact real-data shape.
     request = request_for("m1")
@@ -818,7 +822,7 @@ def test_ascendant_ring_box_surfaces_as_equipment_drop_for_lucid_too() -> None:
     }
     layers = [
         {"layerId": 205041, "boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_HARD", "raffleLayerName": "Hard Lucid"}},
-        {"layerId": 900301, "contents": {"groupName": "Divine Ascendant", "layerName": "Divine Ascendant"}},
+        {"layerId": 900301, "contents": {"groupName": "Ascendant Tier 5", "layerName": "Ascendant Tier 5"}},
     ]
     metadata = {
         4310218: {"itemName": "Phantasma Coin", "tier1": "Exchange Currency"},
@@ -861,7 +865,7 @@ def test_ascendant_and_boss_layer_equipment_drop_ids_never_collide_within_a_clea
     }
     layers = [
         {"layerId": 205041, "boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_HARD", "raffleLayerName": "Hard Lucid"}},
-        {"layerId": 900301, "contents": {"groupName": "Divine Ascendant", "layerName": "Divine Ascendant"}},
+        {"layerId": 900301, "contents": {"groupName": "Ascendant Tier 5", "layerName": "Ascendant Tier 5"}},
     ]
     metadata = {
         1001000: {"itemName": "Arcane Test Hat", "tier0": "Item", "tier1": "Armor"},
@@ -922,10 +926,10 @@ def test_normal_guardian_angel_slime_never_becomes_a_clear_candidate() -> None:
 
 def test_hard_will_never_absorbs_a_members_chaos_guardian_ascendant_real_data_regression() -> None:
     # Orchestrator NO-GO finding (2026-09-03), reproduced from real API data (Uuaa / pachimi,
-    # 2026-08-27 round): a member with an "Eternal Ascendant Chaos Guardian" history but no
-    # "Eternal Ascendant Hard Will" history of their own cleared both Hard Will and Chaos Slime
+    # 2026-08-27 round): a member with an "Ascendant Tier 9" history but no
+    # "Ascendant Tier 7" history of their own cleared both Hard Will and Chaos Slime
     # in the same 6-person party. Before this fix, Hard Will's configured tier
-    # ("Eternal Ascendant", a bare prefix of "Eternal Ascendant Chaos Guardian") left exactly
+    # ("Eternal Ascendant", a bare prefix of "Ascendant Tier 9") left exactly
     # one prefix-matching candidate for this member -- silently double-counting the same
     # 325,000,000 NESO onto both the Will clear and the Slime clear.
     member_ids = tuple(f"m{index}" for index in range(1, 7))
@@ -948,7 +952,7 @@ def test_hard_will_never_absorbs_a_members_chaos_guardian_ascendant_real_data_re
         ]
     # Only m1 (standing in for the real member) has any Ascendant history at all, and it is
     # exclusively the Chaos Guardian tier -- matching the real observed shape (no
-    # "Eternal Ascendant Hard Will" history anywhere in this party's data).
+    # "Ascendant Tier 7" history anywhere in this party's data).
     histories["m1"].append({
         "raffledAt": request.raffledAt,
         "layerId": 900211,
@@ -958,7 +962,7 @@ def test_hard_will_never_absorbs_a_members_chaos_guardian_ascendant_real_data_re
     layers = [
         {"layerId": 205044, "boss": {"bossName": "Will", "difficulty": "DIFFICULTY_HARD", "raffleLayerName": "Hard Will"}},
         {"layerId": 205045, "boss": {"bossName": "Guardian Angel Slime", "difficulty": "DIFFICULTY_CHAOS", "raffleLayerName": "Chaos Guardian Angel Slime"}},
-        {"layerId": 900211, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Eternal Ascendant Chaos Guardian"}},
+        {"layerId": 900211, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Ascendant Tier 9"}},
     ]
 
     result = normalize_live_history(request, histories, layers, {})
@@ -971,7 +975,7 @@ def test_hard_will_never_absorbs_a_members_chaos_guardian_ascendant_real_data_re
     # The 325,000,000 must attach only to its real source (Slime), never to Will.
     assert will_member["ascendantNeso"] == "0"
     assert slime_member["ascendantNeso"] == "325000000"
-    assert {"code": "ascendant_not_found", "boss": "WILL", "bossDifficulty": "HARD", "expectedTier": "Eternal Ascendant Hard Will"} in result["warnings"]
+    assert {"code": "ascendant_not_found", "boss": "WILL", "bossDifficulty": "HARD", "expectedTier": "Ascendant Tier 7"} in result["warnings"]
 
 
 def test_no_single_ascendant_history_is_ever_double_counted_across_two_clears() -> None:
@@ -1005,7 +1009,7 @@ def test_no_single_ascendant_history_is_ever_double_counted_across_two_clears() 
     layers = [
         {"layerId": 205044, "boss": {"bossName": "Will", "difficulty": "DIFFICULTY_HARD", "raffleLayerName": "Hard Will"}},
         {"layerId": 205045, "boss": {"bossName": "Guardian Angel Slime", "difficulty": "DIFFICULTY_CHAOS", "raffleLayerName": "Chaos Guardian Angel Slime"}},
-        {"layerId": 900211, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Eternal Ascendant Chaos Guardian"}},
+        {"layerId": 900211, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Ascendant Tier 9"}},
     ]
 
     result = normalize_live_history(request, histories, layers, {})

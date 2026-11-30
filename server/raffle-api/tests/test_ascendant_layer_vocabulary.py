@@ -60,7 +60,7 @@ def test_every_tier_table_entry_resolves_uniquely_against_the_real_layer_vocabul
 
 def test_hard_will_clear_selects_hard_will_ascendant_not_chaos_guardian() -> None:
     # Regression fixed for LULU-1xx: the Eternal tier was split into
-    # "Eternal Ascendant Hard Will" and "Eternal Ascendant Chaos Guardian" per boss. A Hard
+    # "Ascendant Tier 7" and "Ascendant Tier 9" per boss. A Hard
     # Will clear must resolve to the Hard Will variant, never the Chaos Guardian one.
     layers_by_id, histories = _synthetic_layers_and_histories(LAYER_NAMES)
     boss_layer_id = "boss-under-test"
@@ -71,7 +71,7 @@ def test_hard_will_clear_selects_hard_will_ascendant_not_chaos_guardian() -> Non
 
     assert missing_tier is None
     resolved_layer = layers_by_id[ascendant["layerId"]]
-    assert resolved_layer["contents"]["layerName"] == "Eternal Ascendant Hard Will"
+    assert resolved_layer["contents"]["layerName"] == "Ascendant Tier 7"
 
 
 def test_unresolvable_ascendant_tier_raises_a_visible_warning_instead_of_a_silent_zero() -> None:
@@ -87,7 +87,7 @@ def test_unresolvable_ascendant_tier_raises_a_visible_warning_instead_of_a_silen
             "prizes": [{"itemId": 1, "winCount": {"value": "100"}}],
         }],
     }
-    # No Ascendant-tier history at all: the target tier ("Eternal Ascendant Hard Will") can never
+    # No Ascendant-tier history at all: the target tier ("Ascendant Tier 7") can never
     # resolve, so this must surface as a warning rather than a silently-zeroed reward.
     layers = [{"layerId": 205044, "boss": {"bossName": "Will", "difficulty": "DIFFICULTY_HARD", "raffleLayerName": "Hard Will"}}]
 
@@ -96,4 +96,44 @@ def test_unresolvable_ascendant_tier_raises_a_visible_warning_instead_of_a_silen
     clear = result["clears"][0]
     assert clear["members"][0]["powerCrystalAmount"] == "0"
     assert clear["members"][0]["ascendantNeso"] == "0"
-    assert {"code": "ascendant_not_found", "boss": "WILL", "bossDifficulty": "HARD", "expectedTier": "Eternal Ascendant Hard Will"} in result["warnings"]
+    assert {"code": "ascendant_not_found", "boss": "WILL", "bossDifficulty": "HARD", "expectedTier": "Ascendant Tier 7"} in result["warnings"]
+
+
+def test_season_12_vocabulary_is_ascendant_tier_1_to_10() -> None:
+    assert LAYER_NAMES == [f"Ascendant Tier {number}" for number in range(1, 11)]
+
+
+def test_tier_table_covers_exactly_the_six_season_12_targets() -> None:
+    assert ASCENDANT_TIER_BY_BOSS == {
+        ("LUCID", "DIFFICULTY_NORMAL"): "Ascendant Tier 3",
+        ("WILL", "DIFFICULTY_EASY"): "Ascendant Tier 4",
+        ("LUCID", "DIFFICULTY_HARD"): "Ascendant Tier 5",
+        ("WILL", "DIFFICULTY_NORMAL"): "Ascendant Tier 6",
+        ("WILL", "DIFFICULTY_HARD"): "Ascendant Tier 7",
+        ("SLIME", "DIFFICULTY_CHAOS"): "Ascendant Tier 9",
+    }
+
+
+@pytest.mark.parametrize(("boss_code", "raw_difficulty"), list(ASCENDANT_TIER_BY_BOSS.keys()))
+def test_member_with_only_ascendant_tier_10_never_links_to_any_target_clear(boss_code: str, raw_difficulty: str) -> None:
+    # "Ascendant Tier 1" is a string prefix of "Ascendant Tier 10"; Tier 10 (Gloom Chaos) is out of
+    # scope and must never be picked up by a target clear.
+    layers_by_id, histories = _synthetic_layers_and_histories(["Ascendant Tier 10"])
+    layers_by_id["boss-under-test"] = {"boss": {"bossName": BOSS_CODE_TO_DISPLAY_NAME[boss_code], "difficulty": raw_difficulty}}
+
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, {"layerId": "boss-under-test"})
+
+    assert ascendant is None
+    assert missing_tier == ASCENDANT_TIER_BY_BOSS[(boss_code, raw_difficulty)]
+
+
+@pytest.mark.parametrize(("boss_code", "raw_difficulty"), list(ASCENDANT_TIER_BY_BOSS.keys()))
+def test_old_season_layer_names_no_longer_resolve(boss_code: str, raw_difficulty: str) -> None:
+    old_names = ["Mystic Ascendant", "Divine Ascendant", "Luminous Ascendant", "Glorious Ascendant", "Eternal Ascendant Hard Will", "Eternal Ascendant Chaos Guardian"]
+    layers_by_id, histories = _synthetic_layers_and_histories(old_names)
+    layers_by_id["boss-under-test"] = {"boss": {"bossName": BOSS_CODE_TO_DISPLAY_NAME[boss_code], "difficulty": raw_difficulty}}
+
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, {"layerId": "boss-under-test"})
+
+    assert ascendant is None
+    assert missing_tier is not None

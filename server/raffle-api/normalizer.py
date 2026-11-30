@@ -9,30 +9,24 @@ from contracts import CreateJobRequest
 
 
 SCHEMA_VERSION = 3
-CLASSIFICATION_VERSION = 4
+CLASSIFICATION_VERSION = 5
 TARGET_BOSSES = {"Lucid": "LUCID", "Will": "WILL", "Guardian Angel Slime": "SLIME"}
 TARGET_COINS = {"LUCID": "Phantasma Coin", "WILL": "Arachno Coin"}
 FT_ITEM_NAME = "Sealed Mirror World Nodestone"
+# Season 12 (2026-11-12) renamed the Ascendant Tier Raffle layers to "Ascendant Tier 1".."10"
+# (docs/IMPL_PLAN_RAFFLE_ASCENDANT_S12.md; https://msu.io/maplestoryn/news/events/3579330).
+# Only the boss/difficulty pairs that are distribution targets appear here; an absent entry makes
+# `_boss_distribution_context` return None, so that boss never becomes a clear candidate.
+# Out of scope (user ruling 2026-11-30): Lucid Easy and Normal Guardian Angel Slime (removed from
+# the raffle by the official side), and Lotus/Damien/Gloom (Tier 1, 2, 8, 10; not added).
+# Must match web contract.js ASCENDANT_TIER_BY_CLEAR exactly.
 ASCENDANT_TIER_BY_BOSS = {
-    ("LUCID", "DIFFICULTY_EASY"): "Dawning Ascendant 2",
-    ("LUCID", "DIFFICULTY_NORMAL"): "Mystic Ascendant",
-    ("LUCID", "DIFFICULTY_HARD"): "Divine Ascendant",
-    ("WILL", "DIFFICULTY_EASY"): "Luminous Ascendant",
-    ("WILL", "DIFFICULTY_NORMAL"): "Glorious Ascendant",
-    # docs/IMPL_PLAN_RAFFLE_CHAOS_SLIME.md follow-up (statement-level orchestrator ruling,
-    # 2026-09-03): was "Eternal Ascendant" -- a bare *prefix* of the real layer name
-    # "Eternal Ascendant Chaos Guardian" (confirmed against production data). A member without
-    # their own "Eternal Ascendant Hard Will" layer (e.g. they only ever cleared Chaos
-    # Guardian's Ascendant) left exactly one prefix-matching candidate, which
-    # `_ascendant_for_boss`'s single-candidate fallback then returned -- silently misattributing
-    # the Chaos Guardian Ascendant's NESO/Power Crystal to a Hard Will clear. Verified real
-    # value below closes this by matching exactly instead of by prefix.
-    ("WILL", "DIFFICULTY_HARD"): "Eternal Ascendant Hard Will",
-    # docs/IMPL_PLAN_RAFFLE_CHAOS_SLIME.md: only the Chaos difficulty of Guardian Angel Slime is
-    # a distribution target (LULU-141 user ruling). Normal Guardian Angel Slime
-    # (DIFFICULTY_NORMAL) is deliberately absent -- an absent table entry makes
-    # `_boss_distribution_context` return None, so it never becomes a clear candidate.
-    ("SLIME", "DIFFICULTY_CHAOS"): "Eternal Ascendant Chaos Guardian",
+    ("LUCID", "DIFFICULTY_NORMAL"): "Ascendant Tier 3",
+    ("WILL", "DIFFICULTY_EASY"): "Ascendant Tier 4",
+    ("LUCID", "DIFFICULTY_HARD"): "Ascendant Tier 5",
+    ("WILL", "DIFFICULTY_NORMAL"): "Ascendant Tier 6",
+    ("WILL", "DIFFICULTY_HARD"): "Ascendant Tier 7",
+    ("SLIME", "DIFFICULTY_CHAOS"): "Ascendant Tier 9",
 }
 BOSS_DIFFICULTIES = {"DIFFICULTY_EASY": "EASY", "DIFFICULTY_NORMAL": "NORMAL", "DIFFICULTY_HARD": "HARD", "DIFFICULTY_CHAOS": "CHAOS"}
 CLEAR_CLUSTER_WINDOW = timedelta(hours=1)
@@ -78,7 +72,7 @@ def fixture_result(request: CreateJobRequest) -> dict:
         raffle_results.append({"resultId": f"fixture-other-{character.memberId}", "memberId": character.memberId, "raffledAt": request.raffledAt, "layerName": "Fixture Other Boss", "bossCode": None, "bossName": "Other Boss", "outcome": "WIN", "rewards": [{"rewardName": "Fixture Other Reward", "classification": "OTHER", "quantity": "1", "won": True}]})
     clears = []
     for boss in ("LUCID", "WILL"):
-        difficulty, ascendant_tier = ("HARD", "Divine Ascendant") if boss == "LUCID" else ("HARD", "Eternal Ascendant Hard Will")
+        difficulty, ascendant_tier = ("HARD", "Ascendant Tier 5") if boss == "LUCID" else ("HARD", "Ascendant Tier 7")
         members = []
         for index, character in enumerate(request.characters):
             members.append({"memberId": character.memberId, "bossNeso": "600" if index == 0 else "0", "powerCrystalAmount": "100" if index == 0 else "0", "ascendantNeso": "50" if index == 0 else "0", "drops": _drops(boss, index)})
@@ -89,7 +83,7 @@ def fixture_result(request: CreateJobRequest) -> dict:
     slime_members = []
     for index, character in enumerate(request.characters):
         slime_members.append({"memberId": character.memberId, "bossNeso": "0", "powerCrystalAmount": "0", "ascendantNeso": "50" if index == 0 else "0", "drops": _slime_drops(index)})
-    clears.append({"clearId": "fixture-slime", "boss": "SLIME", "bossDifficulty": "CHAOS", "ascendantTier": "Eternal Ascendant Chaos Guardian", "partyCount": len(request.characters), "historyMemberIds": [character.memberId for character in request.characters], "complete": True, "members": slime_members, "excludedRewards": []})
+    clears.append({"clearId": "fixture-slime", "boss": "SLIME", "bossDifficulty": "CHAOS", "ascendantTier": "Ascendant Tier 9", "partyCount": len(request.characters), "historyMemberIds": [character.memberId for character in request.characters], "complete": True, "members": slime_members, "excludedRewards": []})
     member_wallets = {character.memberId: character.walletOverride or _fixture_wallet_address(character.assetKey) for character in request.characters}
     return {"raffleResults": raffle_results, "clears": clears, "warnings": [{"code": "fixture_mode"}], "errors": [], "memberWallets": member_wallets}
 
@@ -302,8 +296,8 @@ def _boss_distribution_context(layer: dict | None) -> tuple[str, str] | None:
 def _ascendant_for_boss(histories: list[dict], layers_by_id: dict[str, dict], boss_history: dict) -> tuple[dict | None, str | None]:
     """Resolves the Ascendant-tier history entry that matches the boss/difficulty's target
     tier (LULU-1xx). The upstream API has renamed/split Ascendant layer names before (e.g. a
-    single "Eternal Ascendant" tier became "Eternal Ascendant Hard Will" and
-    "Eternal Ascendant Chaos Guardian" per boss), so exact-name matching alone is not
+    single tier was split per boss, and Season 12 renamed every tier to "Ascendant Tier N"),
+    so exact-name matching alone is not
     reliable. Falls back to a prefix match, then narrows by the boss's own display name when
     several tier variants share the same prefix.
 

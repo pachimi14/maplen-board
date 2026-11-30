@@ -1,14 +1,14 @@
 {
  "ascendantLayerNames": [
-  "Blessed Ascendant 1",
-  "Blessed Ascendant 2",
-  "Dawning Ascendant 1",
-  "Dawning Ascendant 2",
-  "Divine Ascendant",
-  "Eternal Ascendant Chaos Guardian",
-  "Eternal Ascendant Hard Will",
-  "Glorious Ascendant",
-  "Luminous Ascendant",
-  "Mystic Ascendant"
+  "Ascendant Tier 1",
+  "Ascendant Tier 2",
+  "Ascendant Tier 3",
+  "Ascendant Tier 4",
+  "Ascendant Tier 5",
+  "Ascendant Tier 6",
+  "Ascendant Tier 7",
+  "Ascendant Tier 8",
+  "Ascendant Tier 9",
+  "Ascendant Tier 10"
  ]
 }
