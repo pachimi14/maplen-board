@@ -409,6 +409,39 @@ def upsert_character_meta(
         conn.commit()
 
 
+def upsert_character_meta_bulk(
+    db_path: Path,
+    entries: list[tuple[str, str]],
+    updated_at: str,
+) -> int:
+    """`upsert_character_meta` for many rows in one transaction.
+
+    ``entries`` are ``(character_asset_key, world_id)``; blank keys/worlds are
+    skipped (a missing world never overwrites a known one).
+    """
+    usable = [
+        (key, world)
+        for key, world in entries
+        if str(key or "").strip() and str(world or "").strip()
+    ]
+    if not usable:
+        return 0
+    init_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        conn.executemany(
+            """
+            INSERT INTO character_meta (character_asset_key, world_id, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(character_asset_key) DO UPDATE SET
+                world_id = excluded.world_id,
+                updated_at = excluded.updated_at
+            """,
+            [(key, world, updated_at) for key, world in usable],
+        )
+        conn.commit()
+    return len(usable)
+
+
 def count_snapshots(db_path: Path) -> int:
     if not db_path.exists():
         return 0
