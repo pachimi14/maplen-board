@@ -21,6 +21,14 @@ Gated (exit code 1 when violated):
     (``only_in_a`` / ``only_in_b``), and the raw stored-rank match rate is shown
     as ``info_raw_rank_match_rate`` (it drops when entrants are undiscovered).
 
+Helper mode (builds the starting point of the openapi path; see the
+``openapi-parallel`` workflow):
+  python compare_paths.py prepare --src <orig.sqlite> --dst <copy.sqlite>
+                                  --date YYYY-MM-DD [--min-rows 10000]
+  Copies ``src`` to ``dst`` (``src`` is opened read-only and never changed) and
+  deletes only ``--date``'s ``ranking_snapshot`` rows from the copy. Fails if
+  ``src`` has fewer than ``--min-rows`` rows for that day.
+
 Informational only (best-effort columns, plan section 0.3.1): rank_fluctuation,
 job display name, image_url, name.
 """
@@ -176,7 +184,54 @@ def verdict(report: dict[str, Any], min_rank_match: float) -> list[str]:
     return problems
 
 
+def prepare_copy(src: Path, dst: Path, snapshot_date: str, min_rows: int = 10_000) -> dict[str, int]:
+    """Copy ``src`` to ``dst`` and drop ``snapshot_date``'s rows from the copy only."""
+    src, dst = Path(src), Path(dst)
+    with open_readonly(src) as conn:
+        have = int(conn.execute(
+            "SELECT COUNT(*) FROM ranking_snapshot WHERE snapshot_date = ?", (snapshot_date,)
+        ).fetchone()[0])
+        if have < min_rows:
+            raise SystemExit(
+                f"source has {have} rows for {snapshot_date} (< {min_rows}): "
+                "the legacy path's snapshot for that day is not in the source DB yet"
+            )
+        if dst.exists():
+            raise SystemExit(f"destination already exists: {dst}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        out = sqlite3.connect(dst)
+        try:
+            conn.backup(out)
+            removed = out.execute(
+                "DELETE FROM ranking_snapshot WHERE snapshot_date = ?", (snapshot_date,)
+            ).rowcount
+            out.commit()
+            remaining = int(out.execute("SELECT COUNT(*) FROM ranking_snapshot").fetchone()[0])
+        finally:
+            out.close()
+    return {"source_rows_for_date": have, "removed_from_copy": removed, "copy_rows_total": remaining}
+
+
+def prepare_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="compare_paths.py prepare")
+    parser.add_argument("--src", required=True)
+    parser.add_argument("--dst", required=True)
+    parser.add_argument("--date", required=True)
+    parser.add_argument("--min-rows", type=int, default=10_000)
+    args = parser.parse_args(argv)
+    try:
+        print(json.dumps(prepare_copy(Path(args.src), Path(args.dst), args.date, args.min_rows)))
+    except SystemExit as exc:
+        print(f"FAILED: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv and argv[0] == "prepare":
+        return prepare_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--a", required=True, help="DB of path A (e.g. ranking-API / main.py)")
     parser.add_argument("--b", required=True, help="DB of path B (e.g. openapi)")

@@ -6,6 +6,8 @@ import json
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 import compare_paths as C
 from models import SnapshotRow
 from sqlite_storage import append_snapshots
@@ -141,3 +143,51 @@ def test_exp_increase_stats_empty_and_p95_nearest_rank() -> None:
     assert C.increase_stats([], 3)["count"] == 0
     st = C.increase_stats([(f"k{i}", i) for i in range(1, 21)], 3)  # 1..20
     assert st["p95"] == 19 and st["median"] == 10.5 and [t["increase"] for t in st["top"]] == [20, 19, 18]
+
+
+# ---- prepare_copy ---------------------------------------------------------
+
+def _two_day_db(tmp_path: Path, n: int = 5) -> Path:
+    rows = [(f"K{i}", 300 - i, 100, "x") for i in range(1, n + 1)]
+    db = _db(tmp_path, "src.sqlite", rows, "t", day="2026-11-28")
+    append_snapshots(
+        db,
+        [SnapshotRow(DAY, i, 0, f"n{i}", "", "x", 300 - i, 200, "", f"K{i}") for i in range(1, n + 1)],
+        "t2",
+    )
+    return db
+
+
+def test_prepare_copy_leaves_source_untouched_and_removes_only_the_date(tmp_path: Path) -> None:
+    src = _two_day_db(tmp_path)
+    before = src.read_bytes()
+    dst = tmp_path / "out" / "copy.sqlite"
+    out = C.prepare_copy(src, dst, DAY, min_rows=5)
+    assert out == {"source_rows_for_date": 5, "removed_from_copy": 5, "copy_rows_total": 5}
+    assert src.read_bytes() == before
+    with sqlite3.connect(dst) as c:
+        assert c.execute("SELECT DISTINCT snapshot_date FROM ranking_snapshot").fetchall() == [("2026-11-28",)]
+    with sqlite3.connect(src) as c:
+        assert c.execute("SELECT COUNT(*) FROM ranking_snapshot").fetchone() == (10,)
+
+
+def test_prepare_copy_fails_when_the_day_is_not_there_yet(tmp_path: Path) -> None:
+    src = _two_day_db(tmp_path)
+    with pytest.raises(SystemExit, match="not in the source DB yet"):
+        C.prepare_copy(src, tmp_path / "c.sqlite", DAY, min_rows=10_000)
+    assert not (tmp_path / "c.sqlite").exists()
+
+
+def test_prepare_copy_refuses_to_overwrite(tmp_path: Path) -> None:
+    src = _two_day_db(tmp_path)
+    (tmp_path / "c.sqlite").write_bytes(b"x")
+    with pytest.raises(SystemExit):
+        C.prepare_copy(src, tmp_path / "c.sqlite", DAY, min_rows=5)
+
+
+def test_prepare_cli(tmp_path: Path, capsys) -> None:
+    src = _two_day_db(tmp_path)
+    assert C.main(["prepare", "--src", str(src), "--dst", str(tmp_path / "c.sqlite"),
+                   "--date", DAY, "--min-rows", "5"]) == 0
+    assert json.loads(capsys.readouterr().out)["removed_from_copy"] == 5
+    assert C.main(["prepare", "--src", str(src), "--dst", str(tmp_path / "d.sqlite"), "--date", DAY]) == 1
