@@ -16,7 +16,7 @@ def request_for(*member_ids: str) -> CreateJobRequest:
 
 def test_fixture_result_keeps_all_visible_results_but_scopes_settlement_clear() -> None:
     result = fixture_result(request_for("m1"))
-    assert {clear["boss"] for clear in result["clears"]} == {"LUCID", "WILL", "SLIME"}
+    assert {clear["boss"] for clear in result["clears"]} == {"LUCID", "WILL", "SLIME", "GLOOM"}
     lucid = result["clears"][0]
     assert lucid["bossDifficulty"] == "HARD"
     assert lucid["ascendantTier"] == "Ascendant Tier 5"
@@ -28,6 +28,11 @@ def test_fixture_result_keeps_all_visible_results_but_scopes_settlement_clear() 
     assert slime["ascendantTier"] == "Ascendant Tier 9"
     assert slime["members"][0]["bossNeso"] == "0"
     assert slime["members"][0]["powerCrystalAmount"] == "0"
+    gloom = next(clear for clear in result["clears"] if clear["boss"] == "GLOOM")
+    assert gloom["bossDifficulty"] == "CHAOS"
+    assert gloom["ascendantTier"] == "Ascendant Tier 10"
+    assert gloom["members"][0]["powerCrystalAmount"] != "0"
+    assert gloom["members"][0]["drops"] == []
 
 
 @pytest.mark.parametrize(
@@ -1047,6 +1052,102 @@ def test_ascendant_prefix_candidate_matching_another_configured_tier_is_excluded
     # other boss's exact-tier layer just because it happens to start with "Foo Ascendant".
     assert ascendant is None
     assert missing_tier == "Foo Ascendant"
+
+
+def _gloom_request_and_layers(difficulty: str, tier: str):
+    request = request_for("m1")
+    layers = [
+        {"layerId": 205050, "boss": {"bossName": "Gloom", "difficulty": difficulty, "raffleLayerName": "Gloom"}},
+        {"layerId": 900301, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": tier}},
+    ]
+    return request, layers
+
+
+def _gloom_boss_history(request, prizes=None):
+    return {
+        "raffledAt": request.raffledAt,
+        "layerId": 205050,
+        "clearInformations": [{"clearedAt": "2026-12-01T14:00:00Z", "partyCount": 1}],
+        "prizes": prizes or [],
+    }
+
+
+def test_normal_gloom_clear_resolves_tier_8_and_power_crystal() -> None:
+    # docs/IMPL_PLAN_RAFFLE_GLOOM.md test 6.
+    request, layers = _gloom_request_and_layers("DIFFICULTY_NORMAL", "Ascendant Tier 8")
+    histories = {"m1": [
+        _gloom_boss_history(request, [{"itemId": 1, "winCount": {"value": "100"}}]),
+        {"raffledAt": request.raffledAt, "layerId": 900301, "clearInformations": [], "prizes": [{"itemId": 1, "winCount": {"value": "70000000"}}, {"itemId": 1000, "winCount": {"value": "55000000"}}]},
+    ]}
+
+    result = normalize_live_history(request, histories, layers, {})
+
+    assert len(result["clears"]) == 1
+    clear = result["clears"][0]
+    assert (clear["boss"], clear["bossDifficulty"], clear["ascendantTier"]) == ("GLOOM", "NORMAL", "Ascendant Tier 8")
+    assert clear["members"][0]["powerCrystalAmount"] == "55000000"
+    assert clear["members"][0]["ascendantNeso"] == "70000000"
+    assert not any(w.get("code") == "ascendant_not_found" for w in result["warnings"])
+
+
+def test_chaos_gloom_clear_resolves_tier_10_and_ring_box_drop() -> None:
+    # docs/IMPL_PLAN_RAFFLE_GLOOM.md test 7.
+    request, layers = _gloom_request_and_layers("DIFFICULTY_CHAOS", "Ascendant Tier 10")
+    histories = {"m1": [
+        _gloom_boss_history(request),
+        {"raffledAt": request.raffledAt, "layerId": 900301, "clearInformations": [], "prizes": [{"itemId": 2358012, "winCount": {"value": "1"}}]},
+    ]}
+    metadata = {2358012: {"itemName": "Rank 1 Special Skill Ring Box", "tier0": "Consumable", "tier1": "Voucher"}}
+
+    result = normalize_live_history(request, histories, layers, metadata)
+
+    assert len(result["clears"]) == 1
+    clear = result["clears"][0]
+    assert (clear["boss"], clear["bossDifficulty"], clear["ascendantTier"]) == ("GLOOM", "CHAOS", "Ascendant Tier 10")
+    drops = clear["members"][0]["drops"]
+    assert len(drops) == 1 and drops[0]["category"] == "EQUIPMENT"
+
+
+def test_gloom_sealed_nodestone_surfaces_as_excluded_reward() -> None:
+    # docs/IMPL_PLAN_RAFFLE_GLOOM.md test 8.
+    request, layers = _gloom_request_and_layers("DIFFICULTY_CHAOS", "Ascendant Tier 10")
+    histories = {"m1": [_gloom_boss_history(request, [{"itemId": 2358005, "winCount": {"value": "1"}}])]}
+    metadata = {2358005: {"itemName": "Sealed Nodestone", "tier0": "Consumable", "tier1": "Voucher"}}
+
+    result = normalize_live_history(request, histories, layers, metadata)
+
+    assert result["clears"][0]["excludedRewards"] == [{"name": "Sealed Nodestone", "quantity": "1"}]
+
+
+def test_gloom_coin_classified_reward_surfaces_as_excluded_not_silently_dropped() -> None:
+    # docs/IMPL_PLAN_RAFFLE_GLOOM.md test 9 (TARGET_COINS has no GLOOM entry).
+    request, layers = _gloom_request_and_layers("DIFFICULTY_NORMAL", "Ascendant Tier 8")
+    histories = {"m1": [_gloom_boss_history(request, [{"itemId": 999001, "winCount": {"value": "5"}}])]}
+    metadata = {999001: {"itemName": "Phantasma Coin", "tier0": "Consumable", "tier1": "Exchange Currency"}}
+
+    result = normalize_live_history(request, histories, layers, metadata)
+
+    clear = result["clears"][0]
+    assert clear["excludedRewards"] == [{"name": "Phantasma Coin", "quantity": "5"}]
+    assert clear["members"][0]["drops"] == []
+
+
+@pytest.mark.parametrize(
+    ("difficulty", "only_tier", "expected_tier"),
+    [("DIFFICULTY_CHAOS", "Ascendant Tier 8", "Ascendant Tier 10"), ("DIFFICULTY_NORMAL", "Ascendant Tier 10", "Ascendant Tier 8")],
+)
+def test_gloom_never_links_to_the_other_difficultys_ascendant_tier(difficulty: str, only_tier: str, expected_tier: str) -> None:
+    # docs/IMPL_PLAN_RAFFLE_GLOOM.md test 10: no Tier 8 / Tier 10 mix-up.
+    request, layers = _gloom_request_and_layers(difficulty, only_tier)
+    histories = {"m1": [
+        _gloom_boss_history(request, [{"itemId": 1, "winCount": {"value": "100"}}]),
+        {"raffledAt": request.raffledAt, "layerId": 900301, "clearInformations": [], "prizes": [{"itemId": 1, "winCount": {"value": "70000000"}}]},
+    ]}
+
+    result = normalize_live_history(request, histories, layers, {})
+
+    assert result["clears"][0]["members"][0]["ascendantNeso"] == "0"
+    assert any(w.get("code") == "ascendant_not_found" and w.get("boss") == "GLOOM" and w.get("expectedTier") == expected_tier for w in result["warnings"])
 
 
 def test_shared_contract_fixture_matches_fixture_normalizer() -> None:
