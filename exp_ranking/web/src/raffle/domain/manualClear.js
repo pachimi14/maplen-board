@@ -7,20 +7,24 @@ import { ASCENDANT_TIER_BY_CLEAR } from "./contract.js";
 // (carryover, tax/share rules, extra rewards, share image, transfers) run
 // unchanged -- the settlement logic is never re-implemented for manual mode.
 
-export const MANUAL_BOSSES = Object.freeze(["LUCID", "WILL", "SLIME"]);
+export const MANUAL_BOSSES = Object.freeze(["LUCID", "WILL", "SLIME", "GLOOM"]);
 export const MANUAL_DIFFICULTIES_BY_BOSS = Object.freeze({
   LUCID: Object.freeze(["NORMAL", "HARD"]),
   WILL: Object.freeze(["EASY", "NORMAL", "HARD"]),
   // LULU-141: only Chaos Guardian Angel Slime is a distribution target.
   SLIME: Object.freeze(["CHAOS"]),
+  // (docs/IMPL_PLAN_RAFFLE_GLOOM.md): Gloom Normal (Tier 8) and Chaos (Tier 10).
+  GLOOM: Object.freeze(["NORMAL", "CHAOS"]),
 });
-export const MANUAL_DEFAULT_DIFFICULTY = Object.freeze({ LUCID: "HARD", WILL: "HARD", SLIME: "CHAOS" });
+export const MANUAL_DEFAULT_DIFFICULTY = Object.freeze({ LUCID: "HARD", WILL: "HARD", SLIME: "CHAOS", GLOOM: "CHAOS" });
 // Items each boss can actually award, in on-screen order. Slime has no coin,
 // Power Crystal or equipment (LULU-141); FT Item only drops from Will (LULU-119).
 export const MANUAL_ITEM_KEYS_BY_BOSS = Object.freeze({
   LUCID: Object.freeze(["bossNeso", "ascendantNeso", "powerCrystal", "coin", "equipment", "box"]),
   WILL: Object.freeze(["bossNeso", "ascendantNeso", "powerCrystal", "coin", "equipment", "box", "ftItem"]),
   SLIME: Object.freeze(["bossNeso", "ascendantNeso", "box"]),
+  // Gloom has no coin, equipment or FT Item; its Ring Box is the "box" item.
+  GLOOM: Object.freeze(["bossNeso", "ascendantNeso", "powerCrystal", "box"]),
 });
 // Same names the server emits (server/raffle-api/normalizer.py TARGET_COINS / FT_ITEM_NAME).
 export const MANUAL_COIN_NAME_BY_BOSS = Object.freeze({ LUCID: "Phantasma Coin", WILL: "Arachno Coin" });

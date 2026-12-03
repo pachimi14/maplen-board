@@ -8,7 +8,7 @@
   },
   "expectedJob": {
     "schemaVersion": 3,
-    "classificationVersion": 5,
+    "classificationVersion": 6,
     "status": "complete",
     "progress": { "completedCharacters": 1, "totalCharacters": 1, "stage": "complete", "elapsedMs": 10 },
     "raffleResults": [
@@ -111,6 +111,27 @@
             "memberId": "member-1",
             "bossNeso": "0",
             "powerCrystalAmount": "0",
+            "ascendantNeso": "50",
+            "drops": []
+          }
+        ],
+        "excludedRewards": []
+      },
+      {
+        "clearId": "fixture-gloom",
+        "boss": "GLOOM",
+        "bossDifficulty": "CHAOS",
+        "ascendantTier": "Ascendant Tier 10",
+        "partyCount": 1,
+        "historyMemberIds": [
+          "member-1"
+        ],
+        "complete": true,
+        "members": [
+          {
+            "memberId": "member-1",
+            "bossNeso": "300",
+            "powerCrystalAmount": "100",
             "ascendantNeso": "50",
             "drops": []
           }

@@ -59,7 +59,7 @@ function manualBossEntry(bosses, boss) {
 }
 
 function initialDistributionSettings() {
-  return { LUCID: initialBossSetting(), WILL: initialBossSetting(), SLIME: initialBossSetting() };
+  return { LUCID: initialBossSetting(), WILL: initialBossSetting(), SLIME: initialBossSetting(), GLOOM: initialBossSetting() };
 }
 
 function initialSharedParty() {
@@ -72,7 +72,7 @@ function initialSharedParty() {
 
 function distributionSettingsForParty(party, partyOrder, memberMap) {
   const settings = initialDistributionSettings();
-  for (const boss of ["LUCID", "WILL", "SLIME"]) {
+  for (const boss of ["LUCID", "WILL", "SLIME", "GLOOM"]) {
     const saved = party?.distributionRulesByBoss?.[boss];
     if (!saved) continue;
     if (saved.powerCrystalNesoRate) settings[boss].powerCrystalNesoRate = saved.powerCrystalNesoRate;
@@ -128,7 +128,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
   const [resultTab, setResultTab] = useState("raffles");
   const [selectedResultMemberId, setSelectedResultMemberId] = useState("");
   const [activeClearBoss, setActiveClearBoss] = useState("");
-  const [selectedClearIdsByBoss, setSelectedClearIdsByBoss] = useState({ LUCID: [], WILL: [], SLIME: [] });
+  const [selectedClearIdsByBoss, setSelectedClearIdsByBoss] = useState({ LUCID: [], WILL: [], SLIME: [], GLOOM: [] });
   const [confirmedClearIds, setConfirmedClearIds] = useState([]);
   const [distribution, setDistribution] = useState(initialDistributionSettings);
   const [sharedParty, setSharedParty] = useState(initialSharedParty);
@@ -199,6 +199,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
       LUCID: { ...current.LUCID, calculated: null },
       WILL: { ...current.WILL, calculated: null },
       SLIME: { ...current.SLIME, calculated: null },
+      GLOOM: { ...current.GLOOM, calculated: null },
     }));
   }
 
@@ -216,7 +217,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
     setProgress(null);
     setHistoryCacheInfo(null);
     setDistribution(initialDistributionSettings());
-    setSelectedClearIdsByBoss({ LUCID: [], WILL: [], SLIME: [] });
+    setSelectedClearIdsByBoss({ LUCID: [], WILL: [], SLIME: [], GLOOM: [] });
     setConfirmedClearIds([]);
     setActiveClearBoss("");
     setRequestError("");
@@ -300,7 +301,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
 
   function applyPartyHistory(data, memberMap, memberIds, loadedAt, fromCache) {
     const clears = selectPartyClearCandidates(data.clears, memberIds);
-    const initialSelections = { LUCID: [], WILL: [], SLIME: [] };
+    const initialSelections = { LUCID: [], WILL: [], SLIME: [], GLOOM: [] };
     setJobResult({ ...data, clears, memberMap, round: targetRound, partyOrder: memberIds });
     setSelectedResultMemberId(memberIds[0] || "");
     setSelectedClearIdsByBoss(initialSelections);
@@ -329,7 +330,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
     setJobResult(null);
     setHistoryCacheInfo(null);
     setDistribution(initialDistributionSettings());
-    setSelectedClearIdsByBoss({ LUCID: [], WILL: [], SLIME: [] });
+    setSelectedClearIdsByBoss({ LUCID: [], WILL: [], SLIME: [], GLOOM: [] });
     setConfirmedClearIds([]);
     const memberMap = {};
     const characters = sortPartyMembers(activeParty.members).map((member, index) => {
@@ -431,6 +432,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
       LUCID: { ...current.LUCID, calculated: null },
       WILL: { ...current.WILL, calculated: null },
       SLIME: { ...current.SLIME, calculated: null },
+      GLOOM: { ...current.GLOOM, calculated: null },
     }));
   }
   function toggleClearSelection(clear) {

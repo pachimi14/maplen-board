@@ -187,8 +187,8 @@ describe("normalizeJobPayload", () => {
     const fixture = JSON.parse(readFileSync(fixtureUrl, "utf8"));
     const result = normalizeJobPayload(fixture.expectedJob);
     expect(result.ok).toBe(true);
-    expect(result.data.clears.map((clear) => clear.boss)).toEqual(["LUCID", "WILL", "SLIME"]);
-    expect(result.data.clears.map((clear) => clear.excludedRewards)).toEqual([[], [], []]);
+    expect(result.data.clears.map((clear) => clear.boss)).toEqual(["LUCID", "WILL", "SLIME", "GLOOM"]);
+    expect(result.data.clears.map((clear) => clear.excludedRewards)).toEqual([[], [], [], []]);
     expect(result.data.memberWallets).toEqual({ "member-1": "0x0b89e0acd94a1998c9c7c7ba707d8e639cd44135" });
   });
 });
@@ -224,7 +224,7 @@ describe("normalizeJobPayload memberWallets (LULU-069/LULU-103)", () => {
   });
 
   // docs/IMPL_PLAN_RAFFLE_ASCENDANT_S12.md: Season 12 tier table (must equal the server's).
-  it("holds exactly the six Season 12 Ascendant Tier targets and no Lucid Easy", () => {
+  it("holds exactly the eight Season 12 Ascendant Tier targets and no Lucid Easy", () => {
     expect(ASCENDANT_TIER_BY_CLEAR).toEqual({
       "LUCID:NORMAL": "Ascendant Tier 3",
       "WILL:EASY": "Ascendant Tier 4",
@@ -232,11 +232,13 @@ describe("normalizeJobPayload memberWallets (LULU-069/LULU-103)", () => {
       "WILL:NORMAL": "Ascendant Tier 6",
       "WILL:HARD": "Ascendant Tier 7",
       "SLIME:CHAOS": "Ascendant Tier 9",
+      "GLOOM:NORMAL": "Ascendant Tier 8",
+      "GLOOM:CHAOS": "Ascendant Tier 10",
     });
-    expect(RAFFLE_CLASSIFICATION_VERSION).toBe(5);
+    expect(RAFFLE_CLASSIFICATION_VERSION).toBe(6);
   });
 
-  it("rejects pre-Season 12 tier names, Lucid Easy, and a Tier 10 clear", () => {
+  it("rejects pre-Season 12 tier names, Lucid Easy, and Tier 10 on a non-Gloom-Chaos clear", () => {
     for (const tier of ["Divine Ascendant", "Ascendant Tier 10", "Ascendant Tier 1"]) {
       const value = payload();
       value.clears[0].ascendantTier = tier;
@@ -246,5 +248,26 @@ describe("normalizeJobPayload memberWallets (LULU-069/LULU-103)", () => {
     easy.clears[0].bossDifficulty = "EASY";
     easy.clears[0].ascendantTier = "Dawning Ascendant 2";
     expect(normalizeJobPayload(easy).code).toBe("invalidClear");
+  });
+
+  // docs/IMPL_PLAN_RAFFLE_GLOOM.md: Tier 10 belongs to Gloom Chaos only; Tier 8 to Gloom Normal only.
+  it("accepts Gloom Normal (Tier 8) and Gloom Chaos (Tier 10) and rejects them crossed", () => {
+    const member = { memberId: "member-1", bossNeso: "1", powerCrystalAmount: "0", ascendantNeso: "0", drops: [] };
+    const gloom = (clearId, bossDifficulty, ascendantTier) => ({ clearId, boss: "GLOOM", bossDifficulty, ascendantTier, partyCount: 1, historyMemberIds: ["member-1"], complete: true, members: [member] });
+    const result = normalizeJobPayload(payload({ clears: [gloom("g-normal", "NORMAL", "Ascendant Tier 8"), gloom("g-chaos", "CHAOS", "Ascendant Tier 10")] }));
+    expect(result.ok).toBe(true);
+    expect(result.data.clears.map((clear) => clear.boss)).toEqual(["GLOOM", "GLOOM"]);
+    expect(normalizeJobPayload(payload({ clears: [gloom("g1", "CHAOS", "Ascendant Tier 8")] })).code).toBe("invalidClear");
+    expect(normalizeJobPayload(payload({ clears: [gloom("g2", "NORMAL", "Ascendant Tier 10")] })).code).toBe("invalidClear");
+    const lucid = payload();
+    lucid.clears[0].ascendantTier = "Ascendant Tier 10";
+    expect(normalizeJobPayload(lucid).code).toBe("invalidClear");
+  });
+
+  it("caps clears at 54", () => {
+    const base = payload().clears[0];
+    const many = (count) => Array.from({ length: count }, (_, index) => ({ ...base, clearId: "c" + index, members: base.members.map((member) => ({ ...member, drops: member.drops.map((drop) => ({ ...drop, dropId: drop.dropId + "-" + index })) })) }));
+    expect(normalizeJobPayload(payload({ clears: many(54) })).ok).toBe(true);
+    expect(normalizeJobPayload(payload({ clears: many(55) })).code).toBe("invalidClears");
   });
 });

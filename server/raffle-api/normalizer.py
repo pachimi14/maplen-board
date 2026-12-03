@@ -9,8 +9,8 @@ from contracts import CreateJobRequest
 
 
 SCHEMA_VERSION = 3
-CLASSIFICATION_VERSION = 5
-TARGET_BOSSES = {"Lucid": "LUCID", "Will": "WILL", "Guardian Angel Slime": "SLIME"}
+CLASSIFICATION_VERSION = 6
+TARGET_BOSSES = {"Lucid": "LUCID", "Will": "WILL", "Guardian Angel Slime": "SLIME", "Gloom": "GLOOM"}
 TARGET_COINS = {"LUCID": "Phantasma Coin", "WILL": "Arachno Coin"}
 FT_ITEM_NAME = "Sealed Mirror World Nodestone"
 # Season 12 (2026-11-12) renamed the Ascendant Tier Raffle layers to "Ascendant Tier 1".."10"
@@ -18,7 +18,7 @@ FT_ITEM_NAME = "Sealed Mirror World Nodestone"
 # Only the boss/difficulty pairs that are distribution targets appear here; an absent entry makes
 # `_boss_distribution_context` return None, so that boss never becomes a clear candidate.
 # Out of scope (user ruling 2026-11-30): Lucid Easy and Normal Guardian Angel Slime (removed from
-# the raffle by the official side), and Lotus/Damien/Gloom (Tier 1, 2, 8, 10; not added).
+# the raffle by the official side), and Lotus/Damien (Tier 1, 2; not added).
 # Must match web contract.js ASCENDANT_TIER_BY_CLEAR exactly.
 ASCENDANT_TIER_BY_BOSS = {
     ("LUCID", "DIFFICULTY_NORMAL"): "Ascendant Tier 3",
@@ -27,6 +27,8 @@ ASCENDANT_TIER_BY_BOSS = {
     ("WILL", "DIFFICULTY_NORMAL"): "Ascendant Tier 6",
     ("WILL", "DIFFICULTY_HARD"): "Ascendant Tier 7",
     ("SLIME", "DIFFICULTY_CHAOS"): "Ascendant Tier 9",
+    ("GLOOM", "DIFFICULTY_NORMAL"): "Ascendant Tier 8",
+    ("GLOOM", "DIFFICULTY_CHAOS"): "Ascendant Tier 10",
 }
 BOSS_DIFFICULTIES = {"DIFFICULTY_EASY": "EASY", "DIFFICULTY_NORMAL": "NORMAL", "DIFFICULTY_HARD": "HARD", "DIFFICULTY_CHAOS": "CHAOS"}
 CLEAR_CLUSTER_WINDOW = timedelta(hours=1)
@@ -58,6 +60,14 @@ def _slime_drops(member_index: int) -> list[dict]:
     return []
 
 
+def _gloom_drops(member_index: int) -> list[dict]:
+    # docs/IMPL_PLAN_RAFFLE_GLOOM.md S3: Gloom has no coin and no equipment; Chaos (Tier 10)
+    # grants a Ring Box (EQUIPMENT, reclassified to BOX by the web).
+    if member_index == 1:
+        return [{"dropId": "fixture-gloom-equipment", "category": "EQUIPMENT", "name": "Fixture Gloom Rank 1 Special Skill Ring Box", "quantity": "1"}]
+    return []
+
+
 def _fixture_wallet_address(asset_key: str) -> str:
     # Deterministic 0x + 40 hex chars so fixture (dev/CI) mode can exercise
     # the memberWallets contract end-to-end without a real MSU wallet.
@@ -84,6 +94,12 @@ def fixture_result(request: CreateJobRequest) -> dict:
     for index, character in enumerate(request.characters):
         slime_members.append({"memberId": character.memberId, "bossNeso": "0", "powerCrystalAmount": "0", "ascendantNeso": "50" if index == 0 else "0", "drops": _slime_drops(index)})
     clears.append({"clearId": "fixture-slime", "boss": "SLIME", "bossDifficulty": "CHAOS", "ascendantTier": "Ascendant Tier 9", "partyCount": len(request.characters), "historyMemberIds": [character.memberId for character in request.characters], "complete": True, "members": slime_members, "excludedRewards": []})
+    # docs/IMPL_PLAN_RAFFLE_GLOOM.md S3: Gloom Chaos, no coin / no equipment; Power Crystal is
+    # non-zero so the PC input (S6) is reachable in fixture mode.
+    gloom_members = []
+    for index, character in enumerate(request.characters):
+        gloom_members.append({"memberId": character.memberId, "bossNeso": "300" if index == 0 else "0", "powerCrystalAmount": "100" if index == 0 else "0", "ascendantNeso": "50" if index == 0 else "0", "drops": _gloom_drops(index)})
+    clears.append({"clearId": "fixture-gloom", "boss": "GLOOM", "bossDifficulty": "CHAOS", "ascendantTier": "Ascendant Tier 10", "partyCount": len(request.characters), "historyMemberIds": [character.memberId for character in request.characters], "complete": True, "members": gloom_members, "excludedRewards": []})
     member_wallets = {character.memberId: character.walletOverride or _fixture_wallet_address(character.assetKey) for character in request.characters}
     return {"raffleResults": raffle_results, "clears": clears, "warnings": [{"code": "fixture_mode"}], "errors": [], "memberWallets": member_wallets}
 
@@ -497,7 +513,7 @@ def normalize_live_history(request: CreateJobRequest, character_histories: dict[
     clears = []
     registered_count = len(request.characters)
     difficulty_order = {"CHAOS": 0, "HARD": 1, "NORMAL": 2, "EASY": 3}
-    for boss_code in ("LUCID", "WILL", "SLIME"):
+    for boss_code in ("LUCID", "WILL", "SLIME", "GLOOM"):
         histories_by_layer: dict[str, dict[str, list[tuple[dict, datetime, int]]]] = {}
         for character in request.characters:
             for history in exact_histories.get(character.memberId, []):

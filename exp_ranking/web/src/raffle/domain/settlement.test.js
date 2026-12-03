@@ -353,6 +353,13 @@ describe("calculateSettlement", () => {
     expect(result.ok).toBe(true);
     expect(result.errors).toBeUndefined();
   });
+
+  // docs/IMPL_PLAN_RAFFLE_GLOOM.md test 11: a GLOOM clear settles with no invalid_boss error.
+  it("accepts GLOOM as a valid distribution-target boss", () => {
+    const result = calculateSettlement(clearInput({ boss: "GLOOM" }));
+    expect(result.ok).toBe(true);
+    expect(result.errors).toBeUndefined();
+  });
 });
 
 // docs/IMPL_PLAN_RAFFLE_EXTRA_REWARD.md: extra reward is NESO already

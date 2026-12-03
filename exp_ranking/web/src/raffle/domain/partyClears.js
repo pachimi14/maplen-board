@@ -1,7 +1,7 @@
-const DISTRIBUTABLE_BOSSES = new Set(["LUCID", "WILL", "SLIME"]);
+const DISTRIBUTABLE_BOSSES = new Set(["LUCID", "WILL", "SLIME", "GLOOM"]);
 
 export function formatPartyBossName(boss) {
-  return boss === "LUCID" ? "Lucid" : boss === "WILL" ? "Will" : boss === "SLIME" ? "Guardian Angel Slime" : "";
+  return boss === "LUCID" ? "Lucid" : boss === "WILL" ? "Will" : boss === "SLIME" ? "Guardian Angel Slime" : boss === "GLOOM" ? "Gloom" : "";
 }
 
 export function formatPartyClearTitle(clear) {
@@ -35,7 +35,7 @@ export function selectPartyClearCandidates(clears, memberIds) {
 }
 
 export function groupPartyClearCandidates(clears) {
-  return ["LUCID", "WILL", "SLIME"]
+  return ["LUCID", "WILL", "SLIME", "GLOOM"]
     .map((boss) => ({ boss, clears: (Array.isArray(clears) ? clears : []).filter((clear) => clear.boss === boss) }))
     .filter((group) => group.clears.length);
 }

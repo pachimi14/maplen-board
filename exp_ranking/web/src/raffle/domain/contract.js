@@ -1,6 +1,6 @@
 export const RAFFLE_SCHEMA_VERSION = 3;
-export const RAFFLE_CLASSIFICATION_VERSION = 5;
-export const RAFFLE_BOSSES = Object.freeze(["LUCID", "WILL", "SLIME"]);
+export const RAFFLE_CLASSIFICATION_VERSION = 6;
+export const RAFFLE_BOSSES = Object.freeze(["LUCID", "WILL", "SLIME", "GLOOM"]);
 export const RAFFLE_JOB_STATUSES = Object.freeze(["queued", "resolving", "fetching", "normalizing", "complete", "partial", "error", "cancelled"]);
 const RESULT_OUTCOMES = new Set(["WIN", "LOSE", "UNKNOWN"]);
 const REWARD_CLASSIFICATIONS = new Set(["NESO", "POWER_CRYSTAL", "COIN", "EQUIPMENT", "FT_ITEM", "ASCENDANT_NESO", "OTHER", "UNKNOWN"]);
@@ -8,7 +8,7 @@ const DROP_CATEGORIES = new Set(["COIN", "EQUIPMENT", "FT_ITEM"]);
 // Season 12 (2026-11-12) renamed the Ascendant layers to "Ascendant Tier 1".."10"
 // (docs/IMPL_PLAN_RAFFLE_ASCENDANT_S12.md). Must match server/raffle-api/normalizer.py
 // ASCENDANT_TIER_BY_BOSS exactly. Lucid Easy / Normal Guardian Angel Slime were removed by the
-// official side; Lotus/Damien/Gloom (Tier 1, 2, 8, 10) are intentionally not distribution targets.
+// official side; Lotus/Damien (Tier 1, 2) are intentionally not distribution targets.
 export const ASCENDANT_TIER_BY_CLEAR = Object.freeze({
   "LUCID:NORMAL": "Ascendant Tier 3",
   "WILL:EASY": "Ascendant Tier 4",
@@ -16,6 +16,8 @@ export const ASCENDANT_TIER_BY_CLEAR = Object.freeze({
   "WILL:NORMAL": "Ascendant Tier 6",
   "WILL:HARD": "Ascendant Tier 7",
   "SLIME:CHAOS": "Ascendant Tier 9",
+  "GLOOM:NORMAL": "Ascendant Tier 8",
+  "GLOOM:CHAOS": "Ascendant Tier 10",
 });
 const INTEGER_PATTERN = /^\d+$/;
 const ITEM_ICON_PATTERN = /^https:\/\/api-static\.msu\.io\/itemimages\/[A-Za-z0-9_./-]+$/;
@@ -90,8 +92,9 @@ export function normalizeJobPayload(payload) {
   }
 
   // Up to 6 party sizes per boss/difficulty (LULU-096 independent clusters) x (3 difficulties x
-  // 2 bosses [Lucid/Will] + 1 difficulty x 1 boss [Slime, Chaos-only -- LULU-141]) = 42.
-  if (!Array.isArray(payload.clears) || payload.clears.length > 42) return { ok: false, code: "invalidClears" };
+  // 2 bosses [Lucid/Will] + 1 difficulty x 1 boss [Slime, Chaos-only -- LULU-141] + 2 difficulties
+  // x 1 boss [Gloom, Normal/Chaos]) = 54.
+  if (!Array.isArray(payload.clears) || payload.clears.length > 54) return { ok: false, code: "invalidClears" };
   const clearIds = new Set();
   const dropIds = new Set();
   const normalizedClears = [];

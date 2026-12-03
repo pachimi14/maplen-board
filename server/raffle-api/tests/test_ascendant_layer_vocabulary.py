@@ -103,7 +103,7 @@ def test_season_12_vocabulary_is_ascendant_tier_1_to_10() -> None:
     assert LAYER_NAMES == [f"Ascendant Tier {number}" for number in range(1, 11)]
 
 
-def test_tier_table_covers_exactly_the_six_season_12_targets() -> None:
+def test_tier_table_covers_exactly_the_eight_season_12_targets() -> None:
     assert ASCENDANT_TIER_BY_BOSS == {
         ("LUCID", "DIFFICULTY_NORMAL"): "Ascendant Tier 3",
         ("WILL", "DIFFICULTY_EASY"): "Ascendant Tier 4",
@@ -111,13 +111,15 @@ def test_tier_table_covers_exactly_the_six_season_12_targets() -> None:
         ("WILL", "DIFFICULTY_NORMAL"): "Ascendant Tier 6",
         ("WILL", "DIFFICULTY_HARD"): "Ascendant Tier 7",
         ("SLIME", "DIFFICULTY_CHAOS"): "Ascendant Tier 9",
+        ("GLOOM", "DIFFICULTY_NORMAL"): "Ascendant Tier 8",
+        ("GLOOM", "DIFFICULTY_CHAOS"): "Ascendant Tier 10",
     }
 
 
-@pytest.mark.parametrize(("boss_code", "raw_difficulty"), list(ASCENDANT_TIER_BY_BOSS.keys()))
+@pytest.mark.parametrize(("boss_code", "raw_difficulty"), [key for key in ASCENDANT_TIER_BY_BOSS if key != ("GLOOM", "DIFFICULTY_CHAOS")])
 def test_member_with_only_ascendant_tier_10_never_links_to_any_target_clear(boss_code: str, raw_difficulty: str) -> None:
-    # "Ascendant Tier 1" is a string prefix of "Ascendant Tier 10"; Tier 10 (Gloom Chaos) is out of
-    # scope and must never be picked up by a target clear.
+    # "Ascendant Tier 1" is a string prefix of "Ascendant Tier 10"; Tier 10 is Gloom Chaos only and
+    # must never be linked to any other boss.
     layers_by_id, histories = _synthetic_layers_and_histories(["Ascendant Tier 10"])
     layers_by_id["boss-under-test"] = {"boss": {"bossName": BOSS_CODE_TO_DISPLAY_NAME[boss_code], "difficulty": raw_difficulty}}
 
