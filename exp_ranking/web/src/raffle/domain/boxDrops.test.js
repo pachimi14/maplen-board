@@ -9,6 +9,14 @@ function deepFreeze(value) {
   return value;
 }
 
+// docs/IMPL_PLAN_RAFFLE_GLOOM.md test 13.
+describe("Gloom Ring Box", () => {
+  it("reclassifies Rank 1 Special Skill Ring Box on a GLOOM clear to BOX", () => {
+    const clear = { boss: "GLOOM", members: [{ memberId: "a", drops: [{ dropId: "d1", category: "EQUIPMENT", name: "Rank 1 Special Skill Ring Box", quantity: "1" }] }] };
+    expect(reclassifyBoxDrops(clear).members[0].drops[0].category).toBe(BOX_CATEGORY);
+  });
+});
+
 function sampleClear() {
   return {
     clearId: "combined-c1",

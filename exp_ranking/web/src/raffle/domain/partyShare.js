@@ -1,4 +1,4 @@
-const BOSSES = ["LUCID", "WILL", "SLIME"];
+const BOSSES = ["LUCID", "WILL", "SLIME", "GLOOM"];
 const ASSET_PATTERN = /^CHAR[A-Za-z0-9_-]{4,124}$/;
 const PERCENT_PATTERN = /^(?:100(?:\.0{1,6})?|\d{1,2}(?:\.\d{1,6})?)$/;
 const RATE_PATTERN = /^\d{1,30}(?:\.\d{1,18})?$/;

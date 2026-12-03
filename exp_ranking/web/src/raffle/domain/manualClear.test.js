@@ -101,6 +101,25 @@ describe("buildManualClear -- shape", () => {
     expect(MANUAL_ITEM_KEYS_BY_BOSS.WILL).toContain("ftItem");
   });
 
+  // docs/IMPL_PLAN_RAFFLE_GLOOM.md test 12.
+  it("GLOOM: only boss NESO / Ascendant NESO / Power Crystal / Box; never coin, equipment or FT Item", () => {
+    expect(MANUAL_ITEM_KEYS_BY_BOSS.GLOOM).toEqual(["bossNeso", "ascendantNeso", "powerCrystal", "box"]);
+    expect(MANUAL_DIFFICULTIES_BY_BOSS.GLOOM).toEqual(["NORMAL", "CHAOS"]);
+    const everything = { bossNeso: "1", ascendantNeso: "2", powerCrystalAmount: "3", coinQuantity: "1", ftItemQuantity: "1", equipment: [{ rowId: "e" }], box: [{ rowId: "b" }] };
+    const all = { ...DEFAULT_INCLUDE, ftItem: true };
+    const normal = buildManualClear({ boss: "GLOOM", difficulty: "NORMAL", partyOrder: ["member-1"], include: all, entriesByMemberId: { "member-1": everything } });
+    const chaos = buildManualClear({ boss: "GLOOM", difficulty: "CHAOS", partyOrder: ["member-1"], include: all, entriesByMemberId: { "member-1": everything } });
+    expect(normal.clear.bossDifficulty).toBe("NORMAL");
+    expect(normal.clear.ascendantTier).toBe("Ascendant Tier 8");
+    expect(chaos.clear.bossDifficulty).toBe("CHAOS");
+    expect(chaos.clear.ascendantTier).toBe("Ascendant Tier 10");
+    for (const built of [normal, chaos]) {
+      expect(built.include).toEqual({ coin: false, equipment: false, ftItem: false, box: true, bossNeso: true, powerCrystal: true, ascendantNeso: true });
+      expect(built.clear.members[0].drops.map((drop) => drop.category)).toEqual(["BOX"]);
+      expect(built.clear.members[0].powerCrystalAmount).toBe("3");
+    }
+  });
+
   it("is unchanged by reclassifyBoxDrops (Box is already BOX)", () => {
     const { clear } = buildManualClear({ boss: "WILL", difficulty: "HARD", partyOrder: ["member-1"], include: DEFAULT_INCLUDE, entriesByMemberId: { "member-1": { box: [{ rowId: "1", name: "Gold Ring Box" }, { rowId: "2" }], equipment: [{ rowId: "3", name: "Arcane Hat" }] } } });
     expect(reclassifyBoxDrops(clear)).toEqual(clear);

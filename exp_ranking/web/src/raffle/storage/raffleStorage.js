@@ -3,7 +3,7 @@ export const MAX_PARTIES = 10;
 export const MAX_MEMBERS = 6;
 const SIGNED_INTEGER_PATTERN = /^[+-]?\d+$/;
 const MAX_CARRYOVER_DIGITS = 30;
-const DISTRIBUTION_BOSSES = ["LUCID", "WILL", "SLIME"];
+const DISTRIBUTION_BOSSES = ["LUCID", "WILL", "SLIME", "GLOOM"];
 const PERCENT_PATTERN = /^(?:100(?:\.0{1,6})?|\d{1,2}(?:\.\d{1,6})?)$/;
 const RATE_PATTERN = /^\d{1,30}(?:\.\d{1,18})?$/;
 
