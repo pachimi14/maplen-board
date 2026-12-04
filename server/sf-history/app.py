@@ -1018,6 +1018,76 @@ def discovery_price_history(
     )
 
 
+@app.get("/sf-history/discovery/reference-price-history")
+def discovery_reference_price_history(
+    request: Request,
+    itemId: str | None = None,
+    granularityMinutes: str | None = None,
+) -> JSONResponse:
+    """IMPL_PLAN_SH57: the 5-minute prices of the REFERENCE equipment mapped to
+    a monitored representative (`discovery.REFERENCE_ITEMS`, the single
+    mapping), from `sf_discovery_reference_price_history`, as the same
+    `points[{date, prices[], steps}]` shape `/discovery/price-history` uses.
+    The window is fixed at the last 48 hours of the reference's own data.
+
+    READ-ONLY, zero upstream requests. A monitored itemId with no mapping is
+    200 with `reference: null` and `points: []` (never 404, so the browser
+    console stays clean). Unknown itemId -> 404; bad granularity -> 400.
+    """
+    item_id, error_response = _parse_item_id(itemId, request)
+    if error_response is not None:
+        return error_response
+
+    granularity = discovery.PRICE_HISTORY_DEFAULT_GRANULARITY
+    if granularityMinutes is not None and granularityMinutes.strip():
+        try:
+            granularity = int(granularityMinutes)
+        except ValueError:
+            return _error("granularityMinutes must be an integer", request, status_code=400)
+        if granularity not in discovery.PRICE_HISTORY_GRANULARITIES:
+            allowed = ", ".join(str(value) for value in discovery.PRICE_HISTORY_GRANULARITIES)
+            return _error(f"granularityMinutes must be one of: {allowed}", request, status_code=400)
+
+    conn = db.connect(_db_path())
+    try:
+        group = db.get_discovery_monitored_group(conn, item_id)
+        if group is None:
+            return _error(f"unknown discovery itemId {item_id}", request, status_code=404)
+        reference = discovery.REFERENCE_ITEMS.get(item_id)
+        snapshots = (
+            db.discovery_reference_price_history_for_item(
+                conn, reference["itemId"], hours=discovery.REFERENCE_WINDOW_HOURS, granularity_minutes=granularity
+            )
+            if reference is not None
+            else []
+        )
+    finally:
+        conn.close()
+
+    points = []
+    for snapshot in snapshots:
+        bands = snapshot["bands"]
+        prices: list[float | None] = []
+        steps: list[str] = []
+        for upgrade in range(discovery.UPGRADE_COUNT):
+            band = bands.get(upgrade)
+            prices.append(band[0] if band else None)
+            steps.append(discovery.step_code(band[1]) if band else discovery.STEP_CODE_MISSING)
+        points.append({"date": snapshot["priceAt"], "prices": prices, "steps": "".join(steps)})
+
+    return _json(
+        {
+            "itemId": item_id,
+            "reference": (
+                {"itemId": reference["itemId"], "itemName": reference["itemName"]} if reference is not None else None
+            ),
+            "granularityMinutes": granularity,
+            "points": points,
+        },
+        request,
+    )
+
+
 @app.get("/sf-history/discovery/cube-price-history")
 def discovery_cube_price_history(
     request: Request,

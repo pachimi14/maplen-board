@@ -149,6 +149,21 @@ CREATE TABLE IF NOT EXISTS sf_discovery_price_history (
     PRIMARY KEY (item_id, item_upgrade, price_at)
 );
 
+-- IMPL_PLAN_SH57 D3: 5-minute starforce prices of the REFERENCE item
+-- (discovery.REFERENCE_ITEMS) -- a SEPARATE table with the same columns as
+-- sf_discovery_price_history so that no existing query ever sees these rows.
+-- Rows older than discovery.REFERENCE_RETENTION_DAYS are deleted on every poll.
+CREATE TABLE IF NOT EXISTS sf_discovery_reference_price_history (
+    item_id      INTEGER NOT NULL,
+    item_upgrade INTEGER NOT NULL,
+    price_at     TEXT    NOT NULL,
+    end_at       TEXT,
+    price        REAL    NOT NULL,
+    step         TEXT    NOT NULL,
+    fetched_at   TEXT    NOT NULL,
+    PRIMARY KEY (item_id, item_upgrade, price_at)
+);
+
 -- IMPL_PLAN_SH34 §2-1: the CUBE (potential) counterpart of
 -- sf_discovery_price_history above -- same 5-minute poll
 -- (scripts/poll_discovery.py), same upstream response (`data.currentPrices.

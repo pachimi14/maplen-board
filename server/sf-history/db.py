@@ -904,6 +904,95 @@ def discovery_price_history_for_item(
     return [{"priceAt": price_at, "bands": bands_by_price_at.get(price_at, {})} for price_at in representatives]
 
 
+# --- IMPL_PLAN_SH57: reference-item 5-minute prices (D3) --------------------
+# Same shape as sf_discovery_price_history, but a SEPARATE table so no
+# existing query ever sees these rows. Written only by scripts/poll_discovery.py.
+
+
+def upsert_discovery_reference_price_points(
+    conn: sqlite3.Connection,
+    item_id: int,
+    item_upgrade: int,
+    points: list[dict[str, Any]],
+    fetched_at: str,
+) -> int:
+    """UPSERT of ``discovery.parse_dynamicprice_points``'s per-band points into
+    ``sf_discovery_reference_price_history`` (same key discipline as
+    ``upsert_discovery_price_points``)."""
+    rows = [
+        (item_id, item_upgrade, point["priceAt"], point.get("endAt"), point["price"], point["step"], fetched_at)
+        for point in points
+        if point.get("priceAt")
+    ]
+    if not rows:
+        return 0
+    conn.executemany(
+        """
+        INSERT INTO sf_discovery_reference_price_history
+            (item_id, item_upgrade, price_at, end_at, price, step, fetched_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(item_id, item_upgrade, price_at) DO UPDATE SET
+            end_at=excluded.end_at,
+            price=excluded.price,
+            step=excluded.step,
+            fetched_at=excluded.fetched_at
+        """,
+        rows,
+    )
+    conn.commit()
+    return len(rows)
+
+
+def delete_discovery_reference_rows_older_than(conn: sqlite3.Connection, *, cutoff_iso: str) -> int:
+    """Delete reference rows whose ``price_at`` is older than ``cutoff_iso``.
+    Touches ONLY ``sf_discovery_reference_price_history``."""
+    cur = conn.execute("DELETE FROM sf_discovery_reference_price_history WHERE price_at < ?", (cutoff_iso,))
+    conn.commit()
+    return cur.rowcount
+
+
+def discovery_reference_price_history_for_item(
+    conn: sqlite3.Connection, item_id: int, *, hours: int, granularity_minutes: int
+) -> list[dict[str, Any]]:
+    """Cross-band snapshots of ``sf_discovery_reference_price_history`` for one
+    reference item, oldest first (same return shape as
+    ``discovery_price_history_for_item``). READ-ONLY. Window: the item's own
+    newest ``price_at`` minus ``hours``."""
+    import discovery  # local import: keeps db.py's top-level imports DB-only
+    from datetime import datetime, timedelta, timezone
+
+    latest_row = conn.execute(
+        "SELECT MAX(price_at) FROM sf_discovery_reference_price_history WHERE item_id = ?", (item_id,)
+    ).fetchone()
+    latest_at = latest_row[0] if latest_row else None
+    if latest_at is None:
+        return []
+    latest_dt = datetime.strptime(latest_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    since_iso = (latest_dt - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    price_ats = [
+        row[0]
+        for row in conn.execute(
+            "SELECT DISTINCT price_at FROM sf_discovery_reference_price_history "
+            "WHERE item_id = ? AND price_at >= ? ORDER BY price_at",
+            (item_id, since_iso),
+        )
+    ]
+    representatives = discovery.select_bucket_representatives(price_ats, granularity_minutes)
+    wanted = set(representatives)
+
+    bands_by_price_at: dict[str, dict[int, tuple[float, str]]] = {}
+    cur = conn.execute(
+        "SELECT price_at, item_upgrade, price, step FROM sf_discovery_reference_price_history "
+        "WHERE item_id = ? AND price_at >= ? AND item_upgrade >= 0 AND item_upgrade < ?",
+        (item_id, since_iso, discovery.UPGRADE_COUNT),
+    )
+    for price_at, item_upgrade, price, step in cur:
+        if price_at in wanted:
+            bands_by_price_at.setdefault(price_at, {})[item_upgrade] = (price, step)
+    return [{"priceAt": price_at, "bands": bands_by_price_at.get(price_at, {})} for price_at in representatives]
+
+
 def discovery_cube_price_history_for_item(
     conn: sqlite3.Connection, item_id: int, *, days: int, granularity_minutes: int
 ) -> dict[str, Any]:

@@ -45,5 +45,11 @@
     "root": ["itemId", "itemName", "granularityMinutes", "days", "startDate", "endDate", "cubes", "points"],
     "cube": ["cubeItemId", "cubeName"],
     "point": ["date", "cubes", "steps"]
+  },
+  "discoveryReferencePriceHistory": {
+    "$comment": "IMPL_PLAN_SH57 -- GET /sf-history/discovery/reference-price-history?itemId=&granularityMinutes=. `root` and `point` are always fully present. `reference` is {itemId, itemName} or null (a monitored item with no entry in discovery.REFERENCE_ITEMS -> 200 with reference null and points []). `points[]` is the same {date, prices[], steps} shape as discoveryPriceHistory.point, over the last 48 hours of the reference item's own 5-minute data.",
+    "root": ["itemId", "reference", "granularityMinutes", "points"],
+    "reference": ["itemId", "itemName"],
+    "point": ["date", "prices", "steps"]
   }
 }

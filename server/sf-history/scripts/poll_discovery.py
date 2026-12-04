@@ -41,7 +41,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -115,12 +115,51 @@ def run_poll(*, db_path: Path, fetcher: fetcher_mod.Fetcher, now: datetime | Non
             rows_written += db.upsert_discovery_cube_price_points(conn, item_id, cube_item_id, points, now_iso)
         polled += 1
 
+    # IMPL_PLAN_SH57 D1/D3: AFTER the loop above (so the representatives' own
+    # records can never be delayed or failed by this), poll the reference
+    # equipment mapped to each active group (`discovery.REFERENCE_ITEMS`, the
+    # one mapping), once per distinct reference itemId. Any failure here is
+    # one stderr line plus a counter -- it never changes `polled` /
+    # `rowsWritten` / `failed` or the exit code.
+    reference_polled = 0
+    reference_failed = 0
+    reference_ids: list[int] = []
+    for group in groups:
+        reference = discovery.REFERENCE_ITEMS.get(group["itemId"])
+        if reference is not None and reference["itemId"] not in reference_ids:
+            reference_ids.append(reference["itemId"])
+    for reference_id in reference_ids:
+        url = fetch_latest.OPEN_API_URL_TEMPLATE.format(item_id=reference_id)
+        try:
+            status, payload, _text = fetcher.get(url, {}, endpoint="dynamicprice", note=f"poll reference item={reference_id}")
+            if status != 200 or payload is None:
+                raise ValueError(f"HTTP {status}")
+            points_by_band = discovery.parse_dynamicprice_points(payload)
+            for item_upgrade, points in points_by_band.items():
+                db.upsert_discovery_reference_price_points(conn, reference_id, item_upgrade, points, now_iso)
+        except (
+            requests.RequestException,
+            ValueError,  # HTTP != 200 above, and discovery.InvalidDynamicPricePayload (a ValueError)
+            fetcher_mod.RequestBudgetExceededError,
+            fetcher_mod.ConsecutiveTooManyRequestsError,
+            fetcher_mod.TotalTooManyRequestsExceededError,
+        ) as exc:
+            reference_failed += 1
+            print(f"poll_discovery: reference dynamicprice failed for item={reference_id}: {exc}", file=sys.stderr)
+            continue
+        reference_polled += 1
+    if reference_ids:
+        cutoff = now - timedelta(days=discovery.REFERENCE_RETENTION_DAYS)
+        db.delete_discovery_reference_rows_older_than(conn, cutoff_iso=cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"))
+
     conn.close()
 
     return {
         "monitoredGroups": len(groups),
         "polled": polled,
         "failed": failed,
+        "referencePolled": reference_polled,
+        "referenceFailed": reference_failed,
         "rowsWritten": rows_written,
         "requestsMade": fetcher.total_requests,
         "total429": fetcher.total_429,
@@ -165,7 +204,8 @@ def main() -> int:
 
     print(
         f"poll_discovery: monitoredGroups={result['monitoredGroups']} polled={result['polled']} "
-        f"failed={result['failed']} rowsWritten={result['rowsWritten']} "
+        f"failed={result['failed']} referencePolled={result['referencePolled']} "
+        f"referenceFailed={result['referenceFailed']} rowsWritten={result['rowsWritten']} "
         f"requests={result['requestsMade']} x429={result['total429']}",
         file=sys.stderr,
     )

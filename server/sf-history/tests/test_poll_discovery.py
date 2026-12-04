@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -118,7 +119,16 @@ def test_poll_makes_no_requests_when_no_monitored_groups(tmp_path: Path) -> None
     ftr = _make_fetcher(session)
     result = poll_discovery.run_poll(db_path=db_path, fetcher=ftr)
 
-    assert result == {"monitoredGroups": 0, "polled": 0, "failed": 0, "rowsWritten": 0, "requestsMade": 0, "total429": 0}
+    assert result == {
+        "monitoredGroups": 0,
+        "polled": 0,
+        "failed": 0,
+        "referencePolled": 0,  # IMPL_PLAN_SH57
+        "referenceFailed": 0,
+        "rowsWritten": 0,
+        "requestsMade": 0,
+        "total429": 0,
+    }
     assert session.get_calls == []
 
 
@@ -304,4 +314,99 @@ def test_poll_writes_an_unrecognized_cube_id_too(tmp_path: Path) -> None:
     conn = db.connect(db_path)
     cubes, _ = db.latest_discovery_cubes_for_item(conn, 1004811)
     assert set(cubes.keys()) == {9999999}
+    conn.close()
+
+
+# --- IMPL_PLAN_SH57: reference item (discovery.REFERENCE_ITEMS) --------------
+
+REF_REP = 1032330  # a key of discovery.REFERENCE_ITEMS
+REF_ID = 1032241  # its value's itemId
+
+
+def _ref_setup(tmp_path: Path, *, with_mapped_group: bool = True) -> Path:
+    db_path = tmp_path / "x.sqlite"
+    conn = db.connect(db_path)
+    db.apply_schema(conn)
+    if with_mapped_group:
+        _seed_active_group(conn, representative_item_id=REF_REP, aliases=[REF_REP], equip_part_type="EARRINGS")
+    _seed_active_group(conn, representative_item_id=1113306, aliases=[1113306], equip_part_type="RING")
+    conn.close()
+    return db_path
+
+
+def test_poll_reference_adds_exactly_one_request_and_records_into_the_separate_table(tmp_path: Path) -> None:
+    payload = _dynamicprice_payload(upgrades=[0, 1])
+    # baseline: the same representatives without a mapped one -> 1 request
+    (tmp_path / "a").mkdir()
+    base_path = _ref_setup(tmp_path / "a", with_mapped_group=False)
+    base = poll_discovery.run_poll(db_path=base_path, fetcher=_make_fetcher(FakeSession({1113306: payload})))
+    assert base["requestsMade"] == 1
+    assert base["referencePolled"] == 0 and base["referenceFailed"] == 0
+
+    (tmp_path / "b").mkdir()
+    db_path = _ref_setup(tmp_path / "b")
+    session = FakeSession({REF_REP: payload, 1113306: payload, REF_ID: payload})
+    # `now` near the payload's fixed 2026-08-15 dates, so the 14-day prune keeps them
+    fixture_now = datetime(2026, 8, 16, tzinfo=timezone.utc)
+    result = poll_discovery.run_poll(db_path=db_path, fetcher=_make_fetcher(session), now=fixture_now)
+    assert result["requestsMade"] == 3  # 2 representatives + exactly 1 reference
+    assert result["polled"] == 2 and result["failed"] == 0
+    assert result["referencePolled"] == 1 and result["referenceFailed"] == 0
+    assert result["rowsWritten"] == 2 * (2 * 2)  # reference rows are NOT counted in rowsWritten
+    assert [int(u.rstrip("/").split("/")[-2]) for u in session.get_calls] == [REF_REP, 1113306, REF_ID]
+
+    conn = db.connect(db_path)
+    ref_rows = conn.execute("SELECT COUNT(*) FROM sf_discovery_reference_price_history WHERE item_id = ?", (REF_ID,)).fetchone()[0]
+    assert ref_rows == 4
+    assert conn.execute("SELECT COUNT(*) FROM sf_discovery_price_history WHERE item_id = ?", (REF_ID,)).fetchone()[0] == 0
+    conn.close()
+
+
+def test_poll_reference_failure_does_not_change_the_representatives_result(tmp_path: Path) -> None:
+    payload = _dynamicprice_payload(upgrades=[0, 1])
+    (tmp_path / "ok").mkdir()
+    (tmp_path / "ng").mkdir()
+    ok = poll_discovery.run_poll(
+        db_path=_ref_setup(tmp_path / "ok"),
+        fetcher=_make_fetcher(FakeSession({REF_REP: payload, 1113306: payload, REF_ID: payload})),
+    )
+    ng = poll_discovery.run_poll(
+        db_path=_ref_setup(tmp_path / "ng"),
+        fetcher=_make_fetcher(FakeSession({REF_REP: payload, 1113306: payload, REF_ID: None})),  # reference -> HTTP 500
+    )
+    assert ng["referencePolled"] == 0 and ng["referenceFailed"] == 1
+    for key in ("monitoredGroups", "polled", "failed", "rowsWritten"):
+        assert ng[key] == ok[key]
+
+
+def test_poll_reference_invalid_payload_is_counted_not_raised(tmp_path: Path) -> None:
+    payload = _dynamicprice_payload(upgrades=[0])
+    db_path = _ref_setup(tmp_path)
+    session = FakeSession({REF_REP: payload, 1113306: payload, REF_ID: {"data": {}}})
+    result = poll_discovery.run_poll(db_path=db_path, fetcher=_make_fetcher(session))
+    assert result["referenceFailed"] == 1
+    assert result["polled"] == 2
+
+
+def test_poll_reference_deletes_only_rows_older_than_14_days(tmp_path: Path) -> None:
+    from datetime import datetime, timezone
+
+    payload = _dynamicprice_payload(upgrades=[0])
+    db_path = _ref_setup(tmp_path)
+    now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    conn = db.connect(db_path)
+    old = {"priceAt": "2026-11-20T11:59:00Z", "endAt": None, "price": 1.0, "step": "STEP_TYPE_CHANGE"}  # 14d 1min before
+    keep = {"priceAt": "2026-11-20T12:01:00Z", "endAt": None, "price": 1.0, "step": "STEP_TYPE_CHANGE"}
+    db.upsert_discovery_reference_price_points(conn, REF_ID, 0, [old, keep], "2026-12-04T00:00:00Z")
+    db.upsert_discovery_price_points(conn, 1113306, 0, [old], "2026-12-04T00:00:00Z")  # main table, same old date
+    conn.close()
+
+    session = FakeSession({REF_REP: payload, 1113306: payload, REF_ID: payload})
+    poll_discovery.run_poll(db_path=db_path, fetcher=_make_fetcher(session), now=now)
+
+    conn = db.connect(db_path)
+    ref_ats = {r[0] for r in conn.execute("SELECT price_at FROM sf_discovery_reference_price_history WHERE price_at < '2026-12-01'")}
+    assert ref_ats == {"2026-11-20T12:01:00Z"}  # exactly the old one (1 row) was deleted
+    main_old = conn.execute("SELECT COUNT(*) FROM sf_discovery_price_history WHERE price_at = '2026-11-20T11:59:00Z'").fetchone()[0]
+    assert main_old == 1  # the main table is never pruned here
     conn.close()

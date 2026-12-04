@@ -373,6 +373,17 @@ PRICE_HISTORY_DEFAULT_GRANULARITY = 15
 PRICE_HISTORY_DEFAULT_DAYS = 14
 PRICE_HISTORY_MAX_DAYS = 180
 
+# IMPL_PLAN_SH57 D2: the ONE place the "new equipment -> reference equipment"
+# mapping lives (the web never holds it). Key = a monitored representative
+# itemId; value = the reference equipment whose 5-minute prices are recorded
+# alongside it. 1032241 is the representative of the group that contains
+# Will o' the Wisps (1032136).
+REFERENCE_ITEMS: dict[int, dict[str, Any]] = {
+    1032330: {"itemId": 1032241, "itemName": "Will o' the Wisps"},
+}
+REFERENCE_RETENTION_DAYS = 14
+REFERENCE_WINDOW_HOURS = 48
+
 
 def step_code(step: str) -> str:
     """'D' / 'C' for the two known step types. An unknown step is raised, never

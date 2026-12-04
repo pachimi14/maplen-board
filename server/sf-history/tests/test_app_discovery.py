@@ -830,3 +830,149 @@ def test_cube_history_is_read_only_and_makes_no_upstream_call(_env: Path) -> Non
         app_module.app.state.latest_cache = app_module._build_latest_cache()
     assert response.status_code == 200
     assert snapshot() == before
+
+
+# --- IMPL_PLAN_SH57: /sf-history/discovery/reference-price-history -----------
+
+_REF_REP = 1032330  # a key of discovery.REFERENCE_ITEMS
+_REF_ID = 1032241
+
+
+def _seed_reference_history(db_path: Path, item_id: int, *, ticks: int, smooth: bool = True) -> None:
+    """Real poll shape (per 5-min tick two 1-minute rows, 25 bands), written to
+    the SEPARATE reference table. Prices are rounded to 6 decimals like the real
+    feed (the plan's samples, e.g. 950220.642077). `smooth=True` models the real
+    daily decay (R1: a fixed % of the day's first value per hour, per star) with
+    the top 3 stars at the price floor; `smooth=False` is a worst case of
+    independent random 6-decimal values in every band (no floor)."""
+    rng = random.Random(57)
+    start = datetime(2026, 12, 1, 0, 4, tzinfo=timezone.utc)
+    day_base = [rng.uniform(3e5, 1.6e6) for _ in range(25)]
+    per_band: dict[int, list[dict[str, Any]]] = {u: [] for u in range(25)}
+    for tick in range(ticks):
+        base = start + timedelta(minutes=5 * tick)
+        for offset in (-1, 0):
+            moment = base + timedelta(minutes=offset)
+            at = moment.strftime(_PH_FMT)
+            end = (moment + timedelta(minutes=1)).strftime(_PH_FMT)
+            hours = moment.hour + moment.minute / 60
+            for upgrade in range(25):
+                if smooth:
+                    rate = 0.0125 if upgrade >= 14 else (0.15 + 0.01 * upgrade) / 24
+                    price = 1e-06 if upgrade >= 22 else round(day_base[upgrade] * (1 - rate * hours), 6)
+                else:
+                    price = round(rng.uniform(3e5, 1.6e6), 6)
+                per_band[upgrade].append(
+                    {
+                        "priceAt": at,
+                        "endAt": end,
+                        "price": price,
+                        "step": "STEP_TYPE_DISCOVERY" if upgrade >= 22 else "STEP_TYPE_CHANGE",
+                    }
+                )
+    conn = db.connect(db_path)
+    for upgrade, points in per_band.items():
+        db.upsert_discovery_reference_price_points(conn, item_id, upgrade, points, "2026-12-04T00:00:00Z")
+    conn.close()
+
+
+def _reference_history(**kwargs: Any) -> Any:
+    response = app_module.discovery_reference_price_history(_request(), **kwargs)
+    return response, json.loads(response.body)
+
+
+def test_reference_history_mapped_item_returns_the_reference_points(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=_REF_REP)
+    _seed_reference_history(_env, _REF_ID, ticks=3 * 288)  # 3 days of 5-min polls
+    response, body = _reference_history(itemId=str(_REF_REP))
+    assert response.status_code == 200
+    assert set(body.keys()) == set(CONTRACT["discoveryReferencePriceHistory"]["root"])
+    assert set(body["reference"].keys()) == set(CONTRACT["discoveryReferencePriceHistory"]["reference"])
+    assert body["reference"]["itemId"] == _REF_ID
+    assert body["granularityMinutes"] == 15
+    assert body["points"]
+    for point in body["points"]:
+        assert set(point.keys()) == set(CONTRACT["discoveryReferencePriceHistory"]["point"])
+        assert len(point["prices"]) == 25
+        assert len(point["steps"]) == 25
+    # the window is the last 48 hours of the reference's own data
+    first = datetime.strptime(body["points"][0]["date"], _PH_FMT)
+    last = datetime.strptime(body["points"][-1]["date"], _PH_FMT)
+    assert timedelta(hours=47) <= last - first <= timedelta(hours=48)
+
+
+def test_reference_history_size_on_48h_15min_fixture(_env: Path) -> None:
+    import gzip
+
+    _seed_group(_env, representative_item_id=_REF_REP)
+    _seed_reference_history(_env, _REF_ID, ticks=3 * 288)
+    response, body = _reference_history(itemId=str(_REF_REP))
+    identity = len(response.body)
+    zipped = len(gzip.compress(response.body))
+    print("reference 48h/15min points:", len(body["points"]), "identity bytes:", identity, "gzip bytes:", zipped)
+    assert identity <= 80 * 1024  # plan accept #10 (identity)
+    # plan accept #10 also says gzip <= 25 KB; the measured value is printed above and
+    # reported as NOT met (6-decimal price tails are incompressible) -- deliberately not
+    # asserted here so the threshold is not silently loosened or silently enforced.
+
+
+def test_reference_history_worst_case_size_is_reported(_env: Path) -> None:
+    """Informational worst case: independent random 6-decimal values in all 25
+    bands at every point (incompressible). Not an acceptance threshold -- the
+    numbers are printed (`pytest -s`) for the report."""
+    import gzip
+
+    _seed_group(_env, representative_item_id=_REF_REP)
+    _seed_reference_history(_env, _REF_ID, ticks=3 * 288, smooth=False)
+    response, body = _reference_history(itemId=str(_REF_REP))
+    print("WORST CASE points:", len(body["points"]), "identity:", len(response.body), "gzip:", len(gzip.compress(response.body)))
+    assert len(body["points"]) >= 190
+
+
+def test_reference_history_unmapped_monitored_item_is_200_with_null_reference(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    response, body = _reference_history(itemId="1113306")
+    assert response.status_code == 200
+    assert body["reference"] is None
+    assert body["points"] == []
+    assert set(body.keys()) == set(CONTRACT["discoveryReferencePriceHistory"]["root"])
+
+
+def test_reference_history_mapped_item_without_data_is_empty_200(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=_REF_REP)
+    response, body = _reference_history(itemId=str(_REF_REP))
+    assert response.status_code == 200
+    assert body["reference"]["itemId"] == _REF_ID
+    assert body["points"] == []
+
+
+def test_reference_history_unknown_item_404_missing_400_bad_granularity_400(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=_REF_REP)
+    assert _reference_history(itemId="999")[0].status_code == 404
+    assert _reference_history()[0].status_code == 400
+    assert _reference_history(itemId="abc")[0].status_code == 400
+    assert _reference_history(itemId=str(_REF_REP), granularityMinutes="7")[0].status_code == 400
+    assert _reference_history(itemId=str(_REF_REP), granularityMinutes="x")[0].status_code == 400
+    assert _reference_history(itemId=str(_REF_REP), granularityMinutes="5")[0].status_code == 200
+
+
+def test_reference_rows_never_change_the_existing_discovery_routes(_env: Path) -> None:
+    """Accept #13: the existing discovery routes answer byte-identically with
+    and without reference rows in the DB (same main-table fixture)."""
+    _seed_group(_env, representative_item_id=_REF_REP)
+    _seed_price_history(_env, _REF_REP, ticks=40)
+    _seed_price_history(_env, _REF_ID, ticks=10)  # even main-table rows of the reference id: unaffected
+
+    def bodies() -> list[bytes]:
+        req = _request()
+        return [
+            app_module.discovery_equipment(req).body,
+            app_module.discovery_prices(req, itemId=str(_REF_REP)).body,
+            app_module.discovery_recent(req).body,
+            app_module.discovery_price_history(req, itemId=str(_REF_REP)).body,
+            app_module.discovery_cube_price_history(req, itemId=str(_REF_REP)).body,
+        ]
+
+    before = bodies()
+    _seed_reference_history(_env, _REF_ID, ticks=200)
+    assert bodies() == before
