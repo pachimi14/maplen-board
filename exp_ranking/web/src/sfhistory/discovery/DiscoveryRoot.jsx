@@ -9,18 +9,14 @@ import { buildExpectedSeries, computeCurrentExpected, defaultPresetForMaxStar, i
 import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint, shouldLoadPriceHistory } from "./domain/discoverySeries.js";
 import { cubeOrderFromCubes, defaultCubeSelection, formingCubeNamesFromSteps, shouldLoadCubePriceHistory } from "./domain/discoveryCubeSeries.js";
 import { buildCubeSeries } from "../domain/cubeSeries.js";
-import { requiredPriceStars } from "../starforce.js";
 import {
   buildFutureBlanks,
-  buildProjectedPoints,
   buildProjectionRows,
-  classifyProjection,
   isProjectable,
-  nextUtcMidnight,
-  projectPricesAt,
   projectionTable,
   starRangesFromIndices,
 } from "./domain/decayProjection.js";
+import { PROJECTION_COLOR, PROJECTION_DEFAULT_STEP_MINUTES, PROJECTION_HORIZON_MINUTES, PROJECTION_HOURS, buildSfProjection } from "./domain/sfProjection.js";
 import { isObservationStale } from "./domain/bands.js";
 import { resolveCarriedSelection } from "../domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "../selectionStore.js";
@@ -36,10 +32,6 @@ import "../sfhistory.css";
 
 // IMPL_PLAN_SH53: horizon of the dashed curve (D5), the table's hours (D6)
 // and the curve's colour (distinct from the measured cyan line).
-const PROJECTION_HORIZON_MINUTES = 360;
-const PROJECTION_DEFAULT_STEP_MINUTES = 15;
-const PROJECTION_HOURS = [1, 3, 6];
-const PROJECTION_COLOR = "#fbbf24";
 
 /** The "if nobody enhances" curve for one section: the main series with
  * blank future rows appended (so the chart has x positions for them) plus
@@ -55,48 +47,18 @@ function buildProjection(measuredSeries, lastDate, current, granularityMinutes, 
   };
 }
 
-/** IMPL_PLAN_SH54/SH55: the SF section's line + table. `C` (formed) prices fall
- * at the day's base pace (decayProjection.js#formedDayBase); the line then
- * stops at the next 00:00 UTC re-set. Only `missing` data draws nothing. Every price goes through the existing expected-cost
- * functions -- no expected-cost math lives here. `null` = show nothing. */
-function buildSfProjection({ points, range, measuredSeries, granularityMinutes, formatRanges, tooltipLabel }) {
-  const last = latestPoint(points);
-  if (!last || !range) return null;
-  const { startStar, targetStar } = range;
-  const cls = classifyProjection(points, requiredPriceStars(startStar, targetStar));
-  if (cls.mode === "missing") return null;
-  const formed = cls.mode === "formed";
-  const untilIso = formed ? nextUtcMidnight(last.date) : undefined;
-  if (formed && untilIso == null) return null;
-  const stepMinutes = Number.isInteger(granularityMinutes) && granularityMinutes > 0 ? granularityMinutes : PROJECTION_DEFAULT_STEP_MINUTES;
-  const projected = buildProjectedPoints(last, cls.bases, { stepMinutes, horizonMinutes: PROJECTION_HORIZON_MINUTES, untilIso });
-  const rows = buildExpectedSeries(projected, startStar, targetStar);
-  if (rows.length < 2 || rows[0].expected == null) return null;
-  const valueAt = (minutes) => computeCurrentExpected(projectPricesAt(last, cls.bases, minutes), startStar, targetStar);
-  const resetMinutes = formed ? (Date.parse(untilIso) - Date.parse(last.date)) / 60000 : Infinity;
-  const tableRows = PROJECTION_HOURS.filter((hours) => hours * 60 < resetMinutes).map((hours) => ({
-    hours,
-    date: new Date(Date.parse(last.date) + hours * 3600000).toISOString().replace(/\.\d{3}Z$/, "Z"),
-    value: valueAt(hours * 60),
-  }));
-  return {
-    series: [...measuredSeries, ...buildFutureBlanks(rows)],
-    extraSeries: [{ key: "projection", series: rows, color: PROJECTION_COLOR, strokeWidth: 1.5, tooltipLabel }],
-    table: {
-      rows: tableRows,
-      floorAt: formed ? null : projectionTable(last.date, rows[0].expected, []).floorAt,
-      reset: formed ? { date: untilIso, value: rows[rows.length - 1].expected } : null,
-    },
-    formed: formed ? { ranges: formatRanges(cls.formed), resetDate: untilIso } : null,
-  };
-}
-
 function ProjectionBlock({ projection, available, unavailableKey, unavailableVars }) {
   const { t, language } = useTranslation();
   if (!available) return <p className="text-sm text-slate-400">{t(unavailableKey, unavailableVars)}</p>;
   if (!projection) return null;
-  const { rows, floorAt, reset } = projection.table;
-  const noteText = projection.formed
+  const { rows, floorAt, reset, timeline } = projection.table;
+  const noteText = projection.formed?.reference
+    ? t("sfhistoryDiscovery.projection.noteFormedReference", {
+        ranges: projection.formed.ranges,
+        timestamp: formatTimestamp(projection.formed.resetDate, { locale: language }),
+        reference: projection.formed.reference,
+      })
+    : projection.formed
     ? t("sfhistoryDiscovery.projection.noteFormed", {
         ranges: projection.formed.ranges,
         timestamp: formatTimestamp(projection.formed.resetDate, { locale: language }),
@@ -109,6 +71,15 @@ function ProjectionBlock({ projection, available, unavailableKey, unavailableVar
       <div className="sfh-summary-card overflow-x-auto">
         <table className="w-full text-sm">
           <tbody className="divide-y divide-slate-800">
+            {(timeline ?? []).map((row) => (
+              <tr key={row.key}>
+                <td className="py-1.5 pr-3 text-slate-300">{t(row.labelKey, row.vars)}</td>
+                <td className="py-1.5 pr-3 text-slate-400">{formatTimestamp(row.date, { locale: language })}</td>
+                <td className="py-1.5 text-right tabular-nums text-slate-100" title={row.value != null ? formatExactNeso(row.value) : undefined}>
+                  {row.value != null ? formatCompactNeso(row.value) : "--"}
+                </td>
+              </tr>
+            ))}
             {rows.map((row) => (
               <tr key={row.hours}>
                 <td className="py-1.5 pr-3 text-slate-300">{t("sfhistoryDiscovery.projection.after", { hours: row.hours })}</td>
@@ -177,6 +148,9 @@ export default function DiscoveryRoot({ showExpected = false }) {
   // gate as the star-force history above).
   const [cubeHistoryState, setCubeHistoryState] = useState({ status: "idle", cubes: [], points: [], granularityMinutes: null });
   const [selectedCubeItemId, setSelectedCubeItemId] = useState(null);
+  // IMPL_PLAN_SH57: the reference equipment's recent points; a failure or
+  // `reference: null` just means "no extension" (never an error on screen).
+  const [referenceState, setReferenceState] = useState({ status: "idle", reference: null, points: [] });
   const [range, setRange] = useState(null); // { startStar, targetStar }
   const [recentState, setRecentState] = useState({ status: "loading", days: null, items: [] });
 
@@ -281,6 +255,26 @@ export default function DiscoveryRoot({ showExpected = false }) {
   }, [showExpected, selectedItemId]);
 
   useEffect(() => {
+    // IMPL_PLAN_SH57: same gate as the history above (no request on
+    // `#/starforce/discovery`). Sent without a granularity, like the history
+    // request, so both use the server's default (15 min).
+    if (!shouldLoadPriceHistory(showExpected, selectedItemId)) return;
+    let cancelled = false;
+    setReferenceState({ status: "loading", reference: null, points: [] });
+    discoverySource.loadReferencePriceHistory(selectedItemId).then((result) => {
+      if (cancelled) return;
+      setReferenceState(
+        result.ok
+          ? { status: "ready", reference: result.reference, points: result.points }
+          : { status: "ready", reference: null, points: [] },
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showExpected, selectedItemId]);
+
+  useEffect(() => {
     // IMPL_PLAN_SH52: no request at all unless this is the expected-cost
     // route (same gate as the star-force history effect above).
     if (!shouldLoadCubePriceHistory(showExpected, selectedItemId)) return;
@@ -348,6 +342,8 @@ export default function DiscoveryRoot({ showExpected = false }) {
             measuredSeries: historySeries,
             granularityMinutes: historyState.granularityMinutes,
             tooltipLabel: t("sfhistoryDiscovery.projection.title"),
+            referencePoints: referenceState.points,
+            referenceName: referenceState.reference?.itemName ?? null,
             formatRanges: (indices) =>
               formatFormingBandRanges(starRangesFromIndices(indices), (startStar, endStar) =>
                 startStar === endStar
@@ -356,7 +352,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
               ).join(" / "),
           })
         : null,
-    [historyState, range, historySeries, t],
+    [historyState, range, historySeries, referenceState, t],
   );
   const historyProjectionDrawn = historyProjection != null;
 

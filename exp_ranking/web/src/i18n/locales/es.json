@@ -754,7 +754,9 @@
       "note": "Baja un 1 % cada minuto (semivida de unos 69 min). Si alguien mejora, el precio sube, así que el precio real puede quedar por encima de esta línea. Cuanto menor es el precio, más rápido baja en realidad.",
       "unavailableCube": "Este rango incluye precios ya formados, por lo que no se muestra la línea de bajada (solo aparece en rangos donde todos los precios siguen en formación).",
       "noteFormed": "Los precios aún en formación bajan un 1 % cada minuto; los precios ya formados ({{ranges}}) se dibujan al ritmo observado hasta ahora hoy (cada hora, aproximadamente el 1,25 % de su valor al comienzo del día). Si alguien mejora, el precio sube, así que el precio real puede quedar por encima de esta línea. Justo después de una mejora, el precio puede bajar más rápido que esta línea. Los precios formados se restablecen a las {{timestamp}}, por lo que la línea termina ahí.",
+      "noteFormedReference": "Los precios aún en formación bajan un 1 % cada minuto; los precios ya formados ({{ranges}}) se dibujan al ritmo observado hasta ahora hoy (cada hora, aproximadamente el 1,25 % de su valor al comienzo del día). Los precios formados se restablecen a las {{timestamp}} y se elevan hasta un valor que no es inferior al precio de la misma estrella de {{reference}}. Más allá del restablecimiento, la línea supone también que nadie mejora {{reference}}. {{reference}} se mejora con frecuencia, así que el precio real después del restablecimiento puede quedar bastante por encima de esta línea. Justo después de una mejora, el precio puede bajar más rápido que esta línea.",
       "beforeReset": "Justo antes del restablecimiento",
+      "afterReset": "Justo después del restablecimiento",
       "after": "Dentro de {{hours}} h",
       "toFloor": "Llega al mínimo de 0,000001 hacia el {{timestamp}} (en realidad puede llegar antes)"
     },

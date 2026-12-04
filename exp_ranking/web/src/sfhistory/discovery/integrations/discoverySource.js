@@ -209,6 +209,35 @@ export function normalizeDiscoveryCubePriceHistoryPayload(payload, expectedItemI
   };
 }
 
+/** IMPL_PLAN_SH57: `/sf-history/discovery/reference-price-history` -> the
+ * reference equipment's recent points (same `points[{ date, prices[], steps }]`
+ * shape as the price history) plus `reference: { itemId, itemName } | null`
+ * (`null` = this item has no reference; `points` is then `[]`). */
+export function normalizeDiscoveryReferencePriceHistoryPayload(payload, expectedItemId) {
+  const empty = { reference: null, granularityMinutes: null, points: [] };
+  if (!payload || payload.itemId !== expectedItemId || !Array.isArray(payload.points)) {
+    return { ok: false, code: "invalidFormat", ...empty };
+  }
+  const reference =
+    Number.isInteger(payload.reference?.itemId) && typeof payload.reference?.itemName === "string" && payload.reference.itemName
+      ? { itemId: payload.reference.itemId, itemName: payload.reference.itemName }
+      : null;
+  const points = payload.points
+    .filter((point) => typeof point?.date === "string" && Array.isArray(point?.prices))
+    .map((point) => ({
+      date: point.date,
+      prices: point.prices.map(toFiniteOrNull),
+      steps: typeof point.steps === "string" ? point.steps : "",
+    }));
+  return {
+    ok: true,
+    code: "ok",
+    reference,
+    granularityMinutes: Number.isInteger(payload.granularityMinutes) ? payload.granularityMinutes : null,
+    points,
+  };
+}
+
 export function createDiscoverySource({
   baseUrl = import.meta.env.VITE_SF_HISTORY_API_BASE || DEFAULT_DISCOVERY_API_BASE,
   fetchImpl = (...args) => fetch(...args),
@@ -267,6 +296,23 @@ export function createDiscoverySource({
           return { ok: false, code: response.status === 404 ? "notFound" : "httpError", ...empty };
         }
         return normalizeDiscoveryCubePriceHistoryPayload(await response.json(), itemId);
+      } catch (error) {
+        return { ok: false, code: error?.name === "AbortError" ? "aborted" : "networkError", ...empty };
+      }
+    },
+
+    /** IMPL_PLAN_SH57: same request shape as `loadPriceHistory` (granularity
+     * only; the server fixes the 24-hour window). */
+    async loadReferencePriceHistory(itemId, { granularityMinutes, signal } = {}) {
+      const empty = { reference: null, granularityMinutes: null, points: [] };
+      const params = [`itemId=${encodeURIComponent(itemId)}`];
+      if (Number.isInteger(granularityMinutes)) params.push(`granularityMinutes=${granularityMinutes}`);
+      try {
+        const response = await fetchImpl(`${baseUrl}/sf-history/discovery/reference-price-history?${params.join("&")}`, { signal });
+        if (!response.ok) {
+          return { ok: false, code: response.status === 404 ? "notFound" : "httpError", ...empty };
+        }
+        return normalizeDiscoveryReferencePriceHistoryPayload(await response.json(), itemId);
       } catch (error) {
         return { ok: false, code: error?.name === "AbortError" ? "aborted" : "networkError", ...empty };
       }
