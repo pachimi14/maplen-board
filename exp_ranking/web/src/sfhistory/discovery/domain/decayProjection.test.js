@@ -10,6 +10,9 @@ import {
   buildProjectionRows,
   classifyProjection,
   formedDayBase,
+  formedDropPerHour,
+  nextDayStarts,
+  priceAt2300,
   isProjectable,
   minutesToFloor,
   nextUtcMidnight,
@@ -114,9 +117,14 @@ describe("linearity of expectedStarforceCostExact in the prices (acceptance 4, D
 // ---------------------------------------------------------------------------
 // IMPL_PLAN_SH54
 const OPEN = 1200000;
+// SH-57: the formedDayBase / classifyProjection fixtures sit on index 15 (☆16, rate 0.0125/h);
+// below ☆15 the per-star rate of formedDropPerHour applies. Expected numbers are unchanged.
+const STAR_INDEX = 15;
+const pricesAt = (price) => [...Array(STAR_INDEX).fill(null), price];
+const stepsAt = (step) => "-".repeat(STAR_INDEX) + step;
 const MIN = 60000;
 // "base column": 2026-12-03 00:14 .. 12:14 every 15 min (49 points) on the rule.
-function baseColumn({ index = 0, steps = "C", mutate } = {}) {
+function baseColumn({ index = STAR_INDEX, steps = "C", mutate } = {}) {
   const start = Date.parse("2026-12-03T00:00:00Z");
   return Array.from({ length: 49 }, (_, k) => {
     const ms = start + (14 + 15 * k) * MIN;
@@ -125,7 +133,7 @@ function baseColumn({ index = 0, steps = "C", mutate } = {}) {
     if (mutate) price = mutate(price, k);
     const prices = Array(index + 1).fill(null);
     prices[index] = price;
-    return { date: new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z"), prices, steps: steps.padEnd(index + 1, "-") };
+    return { date: new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z"), prices, steps: "-".repeat(index) + steps };
   });
 }
 
@@ -164,14 +172,14 @@ describe("buildProjectedPoints (acceptance 5)", () => {
   const col = baseColumn();
   const last = col[col.length - 1];
   const until = "2026-12-04T00:00:00Z";
-  const points = buildProjectedPoints(last, { 0: 15000 }, { stepMinutes: 15, untilIso: until });
+  const points = buildProjectedPoints(last, { [STAR_INDEX]: 15000 }, { stepMinutes: 15, untilIso: until });
   it("ends exactly at untilIso, never past it, all open, starts at the latest point", () => {
     expect(points[points.length - 1].date).toBe(until);
     expect(points.filter((p) => Date.parse(p.date) > Date.parse(until))).toHaveLength(0);
     expect(points.every((p) => p.closed === false)).toBe(true);
     expect(points[0].prices).toEqual(last.prices);
     expect(points[0].date).toBe(last.date);
-    expect(Math.abs(points[points.length - 1].prices[0] - 840000)).toBeLessThanOrEqual(1);
+    expect(Math.abs(points[points.length - 1].prices[STAR_INDEX] - 840000)).toBeLessThanOrEqual(1);
   });
   it("without untilIso uses the horizon (SH-53 compatible 24 steps)", () => {
     const rows = buildProjectedPoints({ date: "2026-12-04T10:07:00Z", prices: [100], steps: "D" }, {}, { stepMinutes: 15, horizonMinutes: 360 });
@@ -184,10 +192,10 @@ describe("classifyProjection (SH-55)", () => {
   it("forming / formed / missing", () => {
     const d = [{ date: "2026-12-03T12:14:00Z", prices: [10, 20], steps: "DD" }];
     expect(classifyProjection(d, [0, 1]).mode).toBe("forming");
-    const formed = classifyProjection(baseColumn(), [0]);
+    const formed = classifyProjection(baseColumn(), [STAR_INDEX]);
     expect(formed.mode).toBe("formed");
-    expect(formed.formed).toEqual([0]);
-    expect(Math.abs(formed.bases[0] - 15000)).toBeLessThanOrEqual(0.01);
+    expect(formed.formed).toEqual([STAR_INDEX]);
+    expect(Math.abs(formed.bases[STAR_INDEX] - 15000)).toBeLessThanOrEqual(0.01);
     const dash = [{ date: "2026-12-03T12:14:00Z", prices: [10, null], steps: "D-" }];
     expect(classifyProjection(dash, [0, 1]).mode).toBe("missing");
     expect(classifyProjection(dash, [0, 5]).mode).toBe("missing");
@@ -195,7 +203,7 @@ describe("classifyProjection (SH-55)", () => {
   });
   it("no verification any more: an enhanced day is still formed (plan series B, C, D and a single point)", () => {
     for (const series of [SERIES_B, SERIES_C, SERIES_D, SERIES_A.slice(0, 1)]) {
-      expect(classifyProjection(series, [0]).mode).toBe("formed");
+      expect(classifyProjection(series, [STAR_INDEX]).mode).toBe("formed");
     }
   });
   it("a C that cannot get a base (bad price) is missing", () => {
@@ -248,7 +256,7 @@ describe("starRangesFromIndices (acceptance 9)", () => {
 // ---------------------------------------------------------------------------
 // SH-55: formedDayBase. Hand-written series (values from the plan, not the formula).
 function dayAt(list, steps = "C") {
-  return list.map(([hhmm, price]) => ({ date: `2026-12-04T${hhmm}:00Z`, prices: [price], steps }));
+  return list.map(([hhmm, price]) => ({ date: `2026-12-04T${hhmm}:00Z`, prices: pricesAt(price), steps: stepsAt(steps) }));
 }
 const SERIES_A = dayAt([["00:14", 1196500], ["00:29", 1192750], ["00:44", 1189000], ["12:14", 1016500]]);
 const SERIES_B = dayAt([
@@ -260,46 +268,46 @@ const SERIES_D = dayAt([["00:14", 1377511.25], ["00:29", 1373761.25], ["00:44", 
 
 describe("formedDayBase (SH-55 acceptance 1-7)", () => {
   it("A: no enhancement -> 15,000/h, also from a single point", () => {
-    expect(Math.abs(formedDayBase(SERIES_A, 0) - 15000)).toBeLessThanOrEqual(0.01);
-    expect(Math.abs(formedDayBase(SERIES_A.slice(0, 1), 0) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(formedDayBase(SERIES_A, STAR_INDEX) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(formedDayBase(SERIES_A.slice(0, 1), STAR_INDEX) - 15000)).toBeLessThanOrEqual(0.01);
   });
   it("B: after an enhancement (rise ignored) -> 15,000/h", () => {
-    expect(Math.abs(formedDayBase(SERIES_B, 0) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(formedDayBase(SERIES_B, STAR_INDEX) - 15000)).toBeLessThanOrEqual(0.01);
   });
   it("C: a faster stretch after the enhancement does not drag the base", () => {
-    expect(Math.abs(formedDayBase(SERIES_C, 0) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(formedDayBase(SERIES_C, STAR_INDEX) - 15000)).toBeLessThanOrEqual(0.01);
   });
   it("D: enhancement before the first record -> one point over-estimates (KNOWN accepted risk), two points fix it", () => {
-    expect(Math.abs(formedDayBase(SERIES_D.slice(0, 1), 0) - 17269.26)).toBeLessThanOrEqual(0.01);
-    expect(Math.abs(formedDayBase(SERIES_D.slice(0, 2), 0) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(formedDayBase(SERIES_D.slice(0, 1), STAR_INDEX) - 17269.26)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(formedDayBase(SERIES_D.slice(0, 2), STAR_INDEX) - 15000)).toBeLessThanOrEqual(0.01);
   });
   it("uses only the trailing C run (D -> C part-way through the day)", () => {
     const mixed = [
-      { date: "2026-12-04T00:14:00Z", prices: [5], steps: "D" },
-      { date: "2026-12-04T00:29:00Z", prices: [9], steps: "D" },
+      { date: "2026-12-04T00:14:00Z", prices: pricesAt(5), steps: stepsAt("D") },
+      { date: "2026-12-04T00:29:00Z", prices: pricesAt(9), steps: stepsAt("D") },
       ...dayAt([["00:44", 1189000], ["00:59", 1185250]]),
     ];
-    expect(Math.abs(formedDayBase(mixed, 0) - 15000)).toBeLessThanOrEqual(0.01);
-    expect(formedDayBase([...SERIES_A.slice(0, 2), { date: "2026-12-04T00:59:00Z", prices: [7], steps: "D" }], 0)).toBeNull();
+    expect(Math.abs(formedDayBase(mixed, STAR_INDEX) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(formedDayBase([...SERIES_A.slice(0, 2), { date: "2026-12-04T00:59:00Z", prices: pricesAt(7), steps: stepsAt("D") }], STAR_INDEX)).toBeNull();
   });
   it("rises / flat pairs are not counted as drops (first term only)", () => {
     const rising = dayAt([["00:14", 1196500], ["00:29", 1200000]]);
-    expect(Math.abs(formedDayBase(rising, 0) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(formedDayBase(rising, STAR_INDEX) - 15000)).toBeLessThanOrEqual(0.01);
     const flat = dayAt([["00:14", 1196500], ["00:29", 1196500]]);
-    expect(Math.abs(formedDayBase(flat, 0) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(formedDayBase(flat, STAR_INDEX) - 15000)).toBeLessThanOrEqual(0.01);
   });
   it("ignores the previous UTC day; bad input -> null", () => {
-    const prev = [{ date: "2026-12-03T23:59:00Z", prices: [1], steps: "C" }];
-    expect(Math.abs(formedDayBase([...prev, ...SERIES_A.slice(0, 1)], 0) - 15000)).toBeLessThanOrEqual(0.01);
-    expect(formedDayBase([], 0)).toBeNull();
+    const prev = [{ date: "2026-12-03T23:59:00Z", prices: pricesAt(1), steps: stepsAt("C") }];
+    expect(Math.abs(formedDayBase([...prev, ...SERIES_A.slice(0, 1)], STAR_INDEX) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(formedDayBase([], STAR_INDEX)).toBeNull();
     expect(formedDayBase(SERIES_A, 3)).toBeNull();
   });
 });
 
 describe("projection from the plan series (SH-55 acceptance 1, 3, 4)", () => {
   const project = (series, minutes) => {
-    const cls = classifyProjection(series, [0]);
-    return projectPricesAt(series[series.length - 1], cls.bases, minutes)[0];
+    const cls = classifyProjection(series, [STAR_INDEX]);
+    return projectPricesAt(series[series.length - 1], cls.bases, minutes)[STAR_INDEX];
   };
   it("A at 12:14: +60 / +180 / +360 / +706 min", () => {
     const a = dayAt([["00:14", 1196500], ["12:14", 1016500]]);
@@ -315,5 +323,140 @@ describe("projection from the plan series (SH-55 acceptance 1, 3, 4)", () => {
   it("C at 01:59: +60 min and to 00:00 UTC", () => {
     expect(Math.abs(project(SERIES_C, 60) - 1568000)).toBeLessThanOrEqual(0.01);
     expect(Math.abs(project(SERIES_C, 1321) - 1252750)).toBeLessThanOrEqual(0.01);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// IMPL_PLAN_SH57. Hand-written real-data series from the plan (§3 accept 2, 3).
+describe("formedDropPerHour (SH-57 R1, accept 1)", () => {
+  it("per-star rates; ☆15+ is 0.0125", () => {
+    const near = (a, b) => Math.abs(a - b) <= 1e-12;
+    expect(near(formedDropPerHour(1), 0.15 / 24)).toBe(true);
+    expect(near(formedDropPerHour(10), 0.22 / 24)).toBe(true);
+    expect(near(formedDropPerHour(11), 0.24 / 24)).toBe(true);
+    expect(near(formedDropPerHour(14), 0.28 / 24)).toBe(true);
+    for (const star of [15, 16, 22, 25]) expect(near(formedDropPerHour(star), 0.0125)).toBe(true);
+  });
+  it("a low star's own rate reaches formedDayBase: ☆14 (index 13), one point at 12:00", () => {
+    // Day open 1,000,000; ☆14 falls 28% of the open per day, so at 12:00 it is
+    // 1,000,000 - 280,000 * 12/24 = 860,000 and the pace is 280,000 / 24 = 11,666.67 NESO/h.
+    // (With the old 1.25%/h the same point would give 12,647 -- the test tells them apart.)
+    const point = { date: "2026-12-04T12:00:00Z", prices: [...Array(13).fill(null), 860000], steps: "-".repeat(13) + "C" };
+    expect(Math.abs(formedDayBase([point], 13) - 11666.67)).toBeLessThanOrEqual(0.01);
+  });
+});
+
+function sfPoint(date, byIndex) {
+  const prices = Array(25).fill(null);
+  const steps = Array(25).fill("-");
+  for (const [index, value] of Object.entries(byIndex)) {
+    prices[index] = value;
+    steps[index] = "C";
+  }
+  return { date, prices, steps: steps.join("") };
+}
+// accept 2: 12-03 -> 12-04, the reference (Wisp) above. ☆14..☆17 = index 13..16.
+const REF_2 = [
+  sfPoint("2026-12-03T21:00:00Z", { 13: 950220.642077, 14: 770134.751537, 15: 1189091.793977, 16: 1371561.122976 }),
+  sfPoint("2026-12-03T22:00:00Z", { 13: 939362.750314, 14: 758501.296075, 15: 1173886.01656, 16: 1356355.345559 }),
+];
+const OWN_2 = [
+  sfPoint("2026-12-03T21:54:00Z", { 15: 883202.23828, 16: 883202.23828 }),
+  sfPoint("2026-12-03T21:59:00Z", { 15: 881935.090162, 16: 881935.090162 }),
+];
+// accept 3: 11-30 -> 12-01, our own item above.
+const REF_3 = [
+  sfPoint("2026-11-30T21:00:00Z", { 15: 1445700.114657, 16: 1608624.231926 }),
+  sfPoint("2026-11-30T22:00:00Z", { 15: 1428100.287174, 16: 1591024.404443 }),
+];
+const OWN_3 = [
+  sfPoint("2026-11-30T10:19:00Z", { 15: 1815746.552122, 16: 1756580.968934 }),
+  sfPoint("2026-11-30T10:24:00Z", { 15: 1813769.230115, 16: 1754603.646926 }),
+  sfPoint("2026-11-30T21:54:00Z", { 15: 1540898.793066, 16: 1481733.209877 }),
+  sfPoint("2026-11-30T21:59:00Z", { 15: 1538921.471058, 16: 1479755.88787 }),
+];
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+describe("nextDayStarts (SH-57 D5-D7, accept 2-6)", () => {
+  it("accept 2: reference above -> start = the reference's 23:00 value (actual 1,158,680.2 / 1,341,149.6)", () => {
+    const r = nextDayStarts({ points: OWN_2, formedIndices: [15, 16], referencePoints: REF_2 });
+    expect(near(r.starts[15], 1158680.24, 0.01)).toBe(true);
+    expect(near(r.starts[16], 1341149.57, 0.01)).toBe(true);
+    expect(r.resetIso).toBe("2026-12-04T00:00:00Z");
+    expect(r.resetMinutes).toBe(121);
+  });
+  it("accept 3: our own item above -> start = our own 23:00 value for ☆16, the reference's for ☆17", () => {
+    const r = nextDayStarts({ points: OWN_3, formedIndices: [15, 16], referencePoints: REF_3 });
+    expect(near(r.starts[15], 1514798, 5)).toBe(true); // actual 1,515,193.6
+    expect(near(r.starts[16], 1573424.58, 0.01)).toBe(true);
+  });
+  it("accept 4 (R3): a reference ☆17 far below does not lower ☆17 under ☆16", () => {
+    const ref = [
+      sfPoint("2026-12-03T21:00:00Z", { 13: 950220.642077, 14: 770134.751537, 15: 1189091.793977, 16: 100000 }),
+      sfPoint("2026-12-03T22:00:00Z", { 13: 939362.750314, 14: 758501.296075, 15: 1173886.01656, 16: 99000 }),
+    ];
+    const r = nextDayStarts({ points: OWN_2, formedIndices: [15, 16], referencePoints: ref });
+    expect(near(r.starts[16], 1158680.24, 0.01)).toBe(true);
+    expect(near(r.starts[15], 1158680.24, 0.01)).toBe(true);
+  });
+  it("accept 5 (R2): points after 23:00 (even tripled) do not change the starts", () => {
+    const tripled = (point) => sfPoint("2026-12-03T23:30:00Z", Object.fromEntries(point.steps.split("").flatMap((c, i) => (c === "C" ? [[i, point.prices[i] * 3]] : []))));
+    const r = nextDayStarts({
+      points: [...OWN_2, tripled(OWN_2[1])],
+      formedIndices: [15, 16],
+      referencePoints: [...REF_2, tripled(REF_2[1])],
+    });
+    expect(near(r.starts[15], 1158680.24, 0.01)).toBe(true);
+    expect(near(r.starts[16], 1341149.57, 0.01)).toBe(true);
+  });
+  it("accept 6: cannot extend -> null", () => {
+    const args = { points: OWN_2, formedIndices: [15, 16] };
+    expect(nextDayStarts({ ...args, referencePoints: [] })).toBeNull();
+    expect(nextDayStarts({ ...args, referencePoints: undefined })).toBeNull();
+    const prevDay = REF_2.map((p) => ({ ...p, date: p.date.replace("12-03", "12-02") }));
+    expect(nextDayStarts({ ...args, referencePoints: prevDay })).toBeNull();
+    const late = [REF_2[0], { ...REF_2[1], date: "2026-12-03T21:30:00Z" }]; // 29 min before ours: still fine
+    expect(nextDayStarts({ ...args, referencePoints: late })).not.toBeNull();
+    const gap31 = [REF_2[0], { ...REF_2[1], date: "2026-12-03T21:28:00Z" }]; // 31 min before 21:59
+    expect(nextDayStarts({ ...args, referencePoints: gap31 })).toBeNull();
+    const dash = REF_2.map((p) => sfPoint(p.date, { 13: p.prices[13], 14: p.prices[14], 16: p.prices[16] })); // ☆16 is "-"
+    expect(nextDayStarts({ ...args, referencePoints: dash })).toBeNull();
+  });
+  it("priceAt2300: no point on or before 23:00 of that day -> null", () => {
+    expect(priceAt2300([sfPoint("2026-12-04T23:30:00Z", { 15: 1000 })], 15)).toBeNull();
+  });
+});
+
+describe("projectPricesAt / buildProjectedPoints with nextDay (SH-57 D8, accept 7)", () => {
+  const last = { date: "2026-12-03T22:00:00Z", prices: [1000000, 5000], steps: "CD" };
+  // ☆16-like rate: use index 15 for the 0.0125 rate
+  const lastAt15 = { date: "2026-12-03T22:00:00Z", prices: [...Array(15).fill(null), 900000, 5000], steps: "-".repeat(15) + "CD" };
+  const nextDay = { resetMinutes: 120, starts: { 15: 1000000 } };
+  it("0 / 1 / 12 / 24 hours after the re-set; D unchanged", () => {
+    for (const [hours, expected] of [[0, 1000000], [1, 987500], [12, 850000], [24, 700000]]) {
+      expect(near(projectPricesAt(lastAt15, { 15: 15000 }, 120 + hours * 60, nextDay)[15], expected, 0.01)).toBe(true);
+    }
+    for (const minutes of [60, 120, 600, 1500]) {
+      expect(projectPricesAt(lastAt15, { 15: 15000 }, minutes, nextDay)[16]).toBe(projectPricesAt(lastAt15, { 15: 15000 }, minutes)[16]);
+    }
+  });
+  it("without nextDay, and before the re-set, the output is the old one", () => {
+    expect(projectPricesAt(lastAt15, { 15: 15000 }, 60, nextDay)).toEqual(projectPricesAt(lastAt15, { 15: 15000 }, 60));
+    expect(near(projectPricesAt(lastAt15, { 15: 15000 }, 600)[15], 900000 - 15000 * 10, 0.01)).toBe(true);
+  });
+  it("buildProjectedPoints carries the exact first 00:00 UTC point (off-grid too) and ends at the second", () => {
+    const points = buildProjectedPoints(lastAt15, { 15: 15000 }, { stepMinutes: 25, untilIso: "2026-12-05T00:00:00Z", nextDay });
+    const reset = points.find((p) => p.date === "2026-12-04T00:00:00Z");
+    expect(reset).toBeDefined();
+    expect(near(reset.prices[15], 1000000, 0.01)).toBe(true);
+    expect(points[points.length - 1].date).toBe("2026-12-05T00:00:00Z");
+    expect(near(points[points.length - 1].prices[15], 700000, 0.01)).toBe(true);
+    const dates = points.map((p) => Date.parse(p.date));
+    expect([...dates].sort((a, b) => a - b)).toEqual(dates);
+    // on-grid: no duplicate
+    const grid = buildProjectedPoints(lastAt15, { 15: 15000 }, { stepMinutes: 15, untilIso: "2026-12-05T00:00:00Z", nextDay });
+    expect(grid.filter((p) => p.date === "2026-12-04T00:00:00Z")).toHaveLength(1);
+    // without nextDay: identical to the old call
+    expect(buildProjectedPoints(last, { 0: 15000 }, { stepMinutes: 15, untilIso: "2026-12-04T00:00:00Z" }).length).toBe(9);
   });
 });

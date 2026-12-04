@@ -98,6 +98,17 @@ export function isProjectable(steps, indices) {
  * 00:00 UTC (never extrapolate across it). */
 export const FORMED_DROP_PER_HOUR = 0.0125;
 
+/** SH-57 R1 (LULU-199/LULU-200): the hourly drop of a formed price as a
+ * fraction of the day's first value, per star (`star` is 1-based). ☆1-☆14 fall
+ * `15, 16, 17, 17, 18, 19, 20, 20, 21, 22, 24, 25, 27, 28` % per day; ☆15+ fall
+ * 30% per day (= FORMED_DROP_PER_HOUR). Median agreement to 4 decimals on
+ * ~120k (star x day) hourly samples of 34 ordinary items. */
+const FORMED_DAILY_DROP_PERCENT = [15, 16, 17, 17, 18, 19, 20, 20, 21, 22, 24, 25, 27, 28];
+export function formedDropPerHour(star) {
+  if (Number.isInteger(star) && star >= 1 && star <= FORMED_DAILY_DROP_PERCENT.length) return FORMED_DAILY_DROP_PERCENT[star - 1] / 100 / 24;
+  return FORMED_DROP_PER_HOUR;
+}
+
 const MS_PER_HOUR = 3600000;
 
 function utcDayStartMs(isoDate) {
@@ -156,13 +167,24 @@ export function classifyProjection(points, indices) {
 /** The price vector `minutes` after `lastPoint`, one price at a time:
  * `D` -> `projectedValue`; `C` with a `bases[i]` (NESO/hour) -> the latest
  * measured value minus `base * hours` (floored at PRICE_FLOOR); anything else
- * passes through unchanged. */
-export function projectPricesAt(lastPoint, bases, minutes) {
+ * passes through unchanged. With `nextDay = { resetMinutes, starts }`
+ * (SH-57, see nextDayStarts), a `C` band with `starts[i]` at or after
+ * `resetMinutes` follows D8 instead. Without `nextDay` the output is exactly
+ * the pre-SH-57 one. */
+export function projectPricesAt(lastPoint, bases, minutes, nextDay) {
   const steps = lastPoint?.steps;
+  const afterReset = nextDay != null && Number.isFinite(nextDay.resetMinutes) && minutes >= nextDay.resetMinutes;
   return (lastPoint?.prices ?? []).map((price, index) => {
     if (price == null || typeof steps !== "string") return price;
     if (steps[index] === "D") return projectedValue(price, minutes) ?? price;
     if (steps[index] === "C" && bases?.[index] != null) {
+      // SH-57 D8: after the 00:00 UTC re-set a formed star restarts from its
+      // new first value and falls at its own per-star rate for the whole day.
+      const start = afterReset ? nextDay.starts?.[index] : null;
+      if (start != null) {
+        const hoursSinceReset = (minutes - nextDay.resetMinutes) / 60;
+        return Math.max(start * (1 - formedDropPerHour(index + 1) * hoursSinceReset), PRICE_FLOOR);
+      }
       return Math.max(price - bases[index] * (minutes / 60), PRICE_FLOOR);
     }
     return price;
@@ -172,9 +194,9 @@ export function projectPricesAt(lastPoint, bases, minutes) {
 /** `[{ date, prices, steps, closed: false }]`: the latest point itself first,
  * then every `stepMinutes` up to `horizonMinutes` -- or, with `untilIso`,
  * up to and exactly ending at `untilIso` (never past it). */
-export function buildProjectedPoints(lastPoint, bases, { stepMinutes, horizonMinutes, untilIso }) {
+export function buildProjectedPoints(lastPoint, bases, { stepMinutes, horizonMinutes, untilIso, nextDay }) {
   if (!lastPoint || !Number.isInteger(stepMinutes) || stepMinutes <= 0 || addMinutesIso(lastPoint.date, 0) == null) return [];
-  const make = (date, minutes) => ({ date, prices: projectPricesAt(lastPoint, bases, minutes), steps: lastPoint.steps, closed: false });
+  const make = (date, minutes) => ({ date, prices: projectPricesAt(lastPoint, bases, minutes, nextDay), steps: lastPoint.steps, closed: false });
   const out = [{ date: lastPoint.date, prices: lastPoint.prices, steps: lastPoint.steps, closed: false }];
   let total = horizonMinutes;
   if (untilIso != null) {
@@ -182,7 +204,19 @@ export function buildProjectedPoints(lastPoint, bases, { stepMinutes, horizonMin
     if (!Number.isFinite(total) || total <= 0) return out;
   }
   if (!Number.isFinite(total)) return out;
-  for (let minutes = stepMinutes; minutes < total; minutes += stepMinutes) out.push(make(addMinutesIso(lastPoint.date, minutes), minutes));
+  // SH-57: with `nextDay`, the first 00:00 UTC is always a point of its own
+  // (carrying the re-set value), even when it is off the step grid.
+  const resetMinutes = nextDay != null && Number.isFinite(nextDay.resetMinutes) ? nextDay.resetMinutes : null;
+  const needsResetPoint = resetMinutes != null && resetMinutes > 0 && resetMinutes < total && resetMinutes % stepMinutes !== 0;
+  let resetDone = !needsResetPoint;
+  for (let minutes = stepMinutes; minutes < total; minutes += stepMinutes) {
+    if (!resetDone && minutes > resetMinutes) {
+      out.push(make(addMinutesIso(lastPoint.date, resetMinutes), resetMinutes));
+      resetDone = true;
+    }
+    out.push(make(addMinutesIso(lastPoint.date, minutes), minutes));
+  }
+  if (!resetDone) out.push(make(addMinutesIso(lastPoint.date, resetMinutes), resetMinutes));
   if (untilIso != null) out.push(make(untilIso, total));
   else if (total >= stepMinutes && total % stepMinutes === 0) out.push(make(addMinutesIso(lastPoint.date, total), total));
   return out;
@@ -204,8 +238,9 @@ export function starRangesFromIndices(indices) {
 
 /** SH-55: the day's base pace (NESO per hour) of a formed (`C`) band --
  * `min(first term, slowest observed per-step drop)`:
- *  - first term: `FORMED_DROP_PER_HOUR * first.price / (1 - FORMED_DROP_PER_HOUR * h_first)`,
- *    i.e. 1.25% of the day's open back-computed from the first point of the run
+ *  - first term: `r * first.price / (1 - r * h_first)` with `r = formedDropPerHour(star)`
+ *    (SH-57: per-star rate; ☆15+ = FORMED_DROP_PER_HOUR),
+ *    i.e. `r` of the day's open back-computed from the first point of the run
  *    (exact for a day with no enhancement before that point);
  *  - slowest drop: `(p_i - p_{i+1}) / dh` over consecutive points where the
  *    price FELL (a rise = an enhancement, flat = ignored).
@@ -230,13 +265,88 @@ export function formedDayBase(points, index) {
   }
   if (run.length === 0 || run[run.length - 1] !== last) return null;
   const hoursOf = (point) => (Date.parse(point.date) - dayStart) / MS_PER_HOUR;
-  const denominator = 1 - FORMED_DROP_PER_HOUR * hoursOf(run[0]);
+  const rate = formedDropPerHour(index + 1);
+  const denominator = 1 - rate * hoursOf(run[0]);
   if (!(denominator > 0)) return null;
-  let base = (FORMED_DROP_PER_HOUR * run[0].prices[index]) / denominator;
+  let base = (rate * run[0].prices[index]) / denominator;
   for (let k = 0; k + 1 < run.length; k += 1) {
     const dh = hoursOf(run[k + 1]) - hoursOf(run[k]);
     const drop = run[k].prices[index] - run[k + 1].prices[index];
     if (dh > 0 && drop > 0) base = Math.min(base, drop / dh);
   }
   return Number.isFinite(base) && base > 0 ? base : null;
+}
+
+// ---------------------------------------------------------------------------
+// IMPL_PLAN_SH57 (LULU-199/LULU-200): the next 00:00 UTC re-set. Still NOT a
+// forecast -- "if nobody enhances" any more than before, and for the
+// reference item too (which IS enhanced often, so the real price after the
+// re-set is usually higher than this line).
+
+const MS_PER_MINUTE_RESET = 60000;
+/** D7: the reference series' last point must be this close to ours. */
+const REFERENCE_MAX_GAP_MS = 30 * MS_PER_MINUTE_RESET;
+
+/** SH-57 D5 / R2: the price of formed band `index` at 23:00 UTC of the latest
+ * point's UTC day, if nobody enhanced: `p_k - pace * (23 - hour_k)`, `k` = the
+ * last point of that day at or before 23:00 (R2: 23:00-24:00 does not carry
+ * over), `pace` = formedDayBase of the series up to `k`. `null` if there is no
+ * such point, the band is not a usable `C` there, or the result is not > 0. */
+export function priceAt2300(points, index) {
+  if (!Array.isArray(points) || points.length === 0) return null;
+  const dayStart = utcDayStartMs(points[points.length - 1]?.date);
+  if (dayStart == null) return null;
+  const cutoff = dayStart + 23 * MS_PER_HOUR;
+  let k = -1;
+  for (let i = points.length - 1; i >= 0; i -= 1) {
+    const ms = Date.parse(points[i]?.date);
+    if (Number.isFinite(ms) && ms >= dayStart && ms <= cutoff) {
+      k = i;
+      break;
+    }
+  }
+  if (k < 0) return null;
+  const pace = formedDayBase(points.slice(0, k + 1), index);
+  const price = points[k].prices?.[index];
+  if (pace == null || !isPositiveFinite(price)) return null;
+  const value = price - pace * ((cutoff - Date.parse(points[k].date)) / MS_PER_HOUR);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** SH-57 D6/D7: the first value of tomorrow (00:00 UTC) for each formed band
+ * (`formedIndices`, 0-based) of the displayed item, from R3/R4:
+ * `start[s] = max(own p23 of formed bands j <= s, reference p23 of formed
+ * bands j <= s)`. Returns `{ resetMinutes, resetIso, starts: { [index]: number } }`
+ * (`resetMinutes` counted from the latest point), or `null` when the line
+ * cannot be extended: no reference series; its last point on another UTC day or
+ * more than 30 minutes from ours; or any formed band whose own reference band is
+ * not a computable `C`. */
+export function nextDayStarts({ points, formedIndices, referencePoints }) {
+  if (!Array.isArray(points) || points.length === 0 || !Array.isArray(referencePoints) || referencePoints.length === 0) return null;
+  if (!Array.isArray(formedIndices) || formedIndices.length === 0) return null;
+  const last = points[points.length - 1];
+  const refLast = referencePoints[referencePoints.length - 1];
+  const dayStart = utcDayStartMs(last?.date);
+  if (dayStart == null || utcDayStartMs(refLast?.date) !== dayStart) return null;
+  if (Math.abs(Date.parse(last.date) - Date.parse(refLast.date)) > REFERENCE_MAX_GAP_MS) return null;
+  if (typeof last.steps !== "string" || typeof refLast.steps !== "string") return null;
+
+  const cache = { own: new Map(), ref: new Map() };
+  const p23 = (kind, series, index) => {
+    if (!cache[kind].has(index)) cache[kind].set(index, priceAt2300(series, index));
+    return cache[kind].get(index);
+  };
+  const starts = {};
+  for (const s of [...formedIndices].sort((a, b) => a - b)) {
+    if (refLast.steps[s] !== "C" || p23("ref", referencePoints, s) == null) return null;
+    let best = 0;
+    for (let j = 0; j <= s; j += 1) {
+      if (last.steps[j] === "C") best = Math.max(best, p23("own", points, j) ?? 0);
+      if (refLast.steps[j] === "C") best = Math.max(best, p23("ref", referencePoints, j) ?? 0);
+    }
+    if (!(best > 0)) return null;
+    starts[s] = best;
+  }
+  const resetIso = nextUtcMidnight(last.date);
+  return { resetMinutes: (Date.parse(resetIso) - Date.parse(last.date)) / MS_PER_MINUTE_RESET, resetIso, starts };
 }
