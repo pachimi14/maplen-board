@@ -1028,7 +1028,7 @@ def discovery_reference_price_history(
     a monitored representative (`discovery.REFERENCE_ITEMS`, the single
     mapping), from `sf_discovery_reference_price_history`, as the same
     `points[{date, prices[], steps}]` shape `/discovery/price-history` uses.
-    The window is fixed at the last 48 hours of the reference's own data.
+    The window is fixed at the last 24 hours of the reference's own data.
 
     READ-ONLY, zero upstream requests. A monitored itemId with no mapping is
     200 with `reference: null` and `points: []` (never 404, so the browser

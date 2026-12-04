@@ -895,13 +895,13 @@ def test_reference_history_mapped_item_returns_the_reference_points(_env: Path) 
         assert set(point.keys()) == set(CONTRACT["discoveryReferencePriceHistory"]["point"])
         assert len(point["prices"]) == 25
         assert len(point["steps"]) == 25
-    # the window is the last 48 hours of the reference's own data
+    # the window is the last 24 hours of the reference's own data
     first = datetime.strptime(body["points"][0]["date"], _PH_FMT)
     last = datetime.strptime(body["points"][-1]["date"], _PH_FMT)
-    assert timedelta(hours=47) <= last - first <= timedelta(hours=48)
+    assert timedelta(hours=23) <= last - first <= timedelta(hours=24)
 
 
-def test_reference_history_size_on_48h_15min_fixture(_env: Path) -> None:
+def test_reference_history_size_on_24h_15min_fixture(_env: Path) -> None:
     import gzip
 
     _seed_group(_env, representative_item_id=_REF_REP)
@@ -909,11 +909,9 @@ def test_reference_history_size_on_48h_15min_fixture(_env: Path) -> None:
     response, body = _reference_history(itemId=str(_REF_REP))
     identity = len(response.body)
     zipped = len(gzip.compress(response.body))
-    print("reference 48h/15min points:", len(body["points"]), "identity bytes:", identity, "gzip bytes:", zipped)
+    print("reference 24h/15min points:", len(body["points"]), "identity bytes:", identity, "gzip bytes:", zipped)
     assert identity <= 80 * 1024  # plan accept #10 (identity)
-    # plan accept #10 also says gzip <= 25 KB; the measured value is printed above and
-    # reported as NOT met (6-decimal price tails are incompressible) -- deliberately not
-    # asserted here so the threshold is not silently loosened or silently enforced.
+    assert zipped <= 25 * 1024  # plan accept #10 (gzip)
 
 
 def test_reference_history_worst_case_size_is_reported(_env: Path) -> None:
@@ -926,7 +924,7 @@ def test_reference_history_worst_case_size_is_reported(_env: Path) -> None:
     _seed_reference_history(_env, _REF_ID, ticks=3 * 288, smooth=False)
     response, body = _reference_history(itemId=str(_REF_REP))
     print("WORST CASE points:", len(body["points"]), "identity:", len(response.body), "gzip:", len(gzip.compress(response.body)))
-    assert len(body["points"]) >= 190
+    assert len(body["points"]) >= 96
 
 
 def test_reference_history_unmapped_monitored_item_is_200_with_null_reference(_env: Path) -> None:

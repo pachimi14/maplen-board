@@ -382,7 +382,7 @@ REFERENCE_ITEMS: dict[int, dict[str, Any]] = {
     1032330: {"itemId": 1032241, "itemName": "Will o' the Wisps"},
 }
 REFERENCE_RETENTION_DAYS = 14
-REFERENCE_WINDOW_HOURS = 48
+REFERENCE_WINDOW_HOURS = 24
 
 
 def step_code(step: str) -> str:
