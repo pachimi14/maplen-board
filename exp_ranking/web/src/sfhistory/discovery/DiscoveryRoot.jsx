@@ -7,7 +7,7 @@ import { discoverySource } from "./integrations/discoverySource.js";
 import { formatCompactNeso, formatExactNeso, formatFormingBandRanges, formatTimestamp, formatTooltipDate } from "../domain/format.js";
 import { buildExpectedSeries, defaultPresetForMaxStar, isValidStarRange } from "../domain/series.js";
 import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint, shouldLoadPriceHistory } from "./domain/discoverySeries.js";
-import { cubeOrderFromCubes, defaultCubeSelection, shouldLoadCubePriceHistory } from "./domain/discoveryCubeSeries.js";
+import { cubeOrderFromCubes, defaultCubeSelection, formingCubeNamesFromSteps, shouldLoadCubePriceHistory } from "./domain/discoveryCubeSeries.js";
 import { buildCubeSeries } from "../domain/cubeSeries.js";
 import { isObservationStale } from "./domain/bands.js";
 import { resolveCarriedSelection } from "../domain/selectionCarry.js";
@@ -195,6 +195,11 @@ export default function DiscoveryRoot({ showExpected = false }) {
     [cubeHistoryState, selectedCubeItemId],
   );
 
+  const cubeFormingNote = useMemo(() => {
+    const names = formingCubeNamesFromSteps(latestPoint(cubeHistoryState.points), cubeHistoryState.cubes);
+    return names.length ? t("sfhistoryDiscovery.cubeHistory.formingNote", { cubes: names.join(", ") }) : null;
+  }, [cubeHistoryState.points, cubeHistoryState.cubes, t]);
+
   const historySeries = useMemo(
     () => (range && historyState.status === "ready" ? buildExpectedSeries(historyState.points, range.startStar, range.targetStar) : []),
     [historyState, range],
@@ -349,6 +354,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
                     value={selectedCubeItemId}
                     onChange={setSelectedCubeItemId}
                   />
+                  {cubeFormingNote != null ? <p className="text-sm text-slate-400">{cubeFormingNote}</p> : null}
                   <div className="sfh-summary-card">
                     <SfHistoryChart series={cubeSeries} pointKind="instant" />
                   </div>

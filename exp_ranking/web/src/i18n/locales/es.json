@@ -746,7 +746,8 @@
     "cubeHistory": {
       "title": "Historial de precios de los cubos",
       "loadError": "No se pudo cargar el historial de precios de los cubos. Vuelve a cargar en un momento.",
-      "noData": "Aún no hay suficientes precios registrados para dibujar un historial."
+      "noData": "Aún no hay suficientes precios registrados para dibujar un historial.",
+      "formingNote": "Aún en formación: {{cubes}}"
     },
     "prices": {
       "star": "Estrella",

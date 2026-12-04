@@ -746,7 +746,8 @@
     "cubeHistory": {
       "title": "方塊價格走勢",
       "loadError": "無法載入方塊價格歷史，請稍後重新載入。",
-      "noData": "已記錄的價格還不足以繪製走勢。"
+      "noData": "已記錄的價格還不足以繪製走勢。",
+      "formingNote": "尚在價格形成中：{{cubes}}"
     },
     "prices": {
       "star": "星",

@@ -746,7 +746,8 @@
     "cubeHistory": {
       "title": "Cube price history",
       "loadError": "Could not load the cube price history. Please reload in a moment.",
-      "noData": "Not enough recorded prices to draw a history yet."
+      "noData": "Not enough recorded prices to draw a history yet.",
+      "formingNote": "Still forming: {{cubes}}"
     },
     "prices": {
       "star": "Star",
