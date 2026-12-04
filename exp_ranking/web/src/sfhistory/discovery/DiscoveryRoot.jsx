@@ -5,16 +5,21 @@ import { useDashboardStore } from "../../taskManager/storage/useDashboardStore.j
 import { setDashboardThemeColor, setDashboardThemeDepth } from "../../taskManager/domain/dashboardModel.js";
 import { discoverySource } from "./integrations/discoverySource.js";
 import { formatCompactNeso, formatExactNeso, formatFormingBandRanges, formatTimestamp, formatTooltipDate } from "../domain/format.js";
-import { buildExpectedSeries, defaultPresetForMaxStar, isValidStarRange } from "../domain/series.js";
+import { buildExpectedSeries, computeCurrentExpected, defaultPresetForMaxStar, isValidStarRange } from "../domain/series.js";
 import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint, shouldLoadPriceHistory } from "./domain/discoverySeries.js";
 import { cubeOrderFromCubes, defaultCubeSelection, formingCubeNamesFromSteps, shouldLoadCubePriceHistory } from "./domain/discoveryCubeSeries.js";
 import { buildCubeSeries } from "../domain/cubeSeries.js";
 import { requiredPriceStars } from "../starforce.js";
 import {
   buildFutureBlanks,
+  buildProjectedPoints,
   buildProjectionRows,
+  classifyProjection,
   isProjectable,
+  nextUtcMidnight,
+  projectPricesAt,
   projectionTable,
+  starRangesFromIndices,
 } from "./domain/decayProjection.js";
 import { isObservationStale } from "./domain/bands.js";
 import { resolveCarriedSelection } from "../domain/selectionCarry.js";
@@ -50,15 +55,59 @@ function buildProjection(measuredSeries, lastDate, current, granularityMinutes) 
   };
 }
 
-function ProjectionBlock({ projection, available }) {
+/** IMPL_PLAN_SH54: the SF section's line + table. `C` (formed) prices are
+ * projected only while the day's data verifiably follows the formed rule
+ * (decayProjection.js#classifyProjection); the line then stops at the next
+ * 00:00 UTC re-set. Every price goes through the existing expected-cost
+ * functions -- no expected-cost math lives here. `null` = show nothing. */
+function buildSfProjection({ points, range, measuredSeries, granularityMinutes, formatRanges }) {
+  const last = latestPoint(points);
+  if (!last || !range) return null;
+  const { startStar, targetStar } = range;
+  const cls = classifyProjection(points, requiredPriceStars(startStar, targetStar));
+  if (cls.mode === "missing") return null;
+  if (cls.mode === "unverified") return { unavailable: true, ranges: formatRanges(cls.unverified) };
+  const formed = cls.mode === "formed";
+  const untilIso = formed ? nextUtcMidnight(last.date) : undefined;
+  if (formed && untilIso == null) return null;
+  const stepMinutes = Number.isInteger(granularityMinutes) && granularityMinutes > 0 ? granularityMinutes : PROJECTION_DEFAULT_STEP_MINUTES;
+  const projected = buildProjectedPoints(last, cls.opens, { stepMinutes, horizonMinutes: PROJECTION_HORIZON_MINUTES, untilIso });
+  const rows = buildExpectedSeries(projected, startStar, targetStar);
+  if (rows.length < 2 || rows[0].expected == null) return null;
+  const valueAt = (minutes) => computeCurrentExpected(projectPricesAt(last, cls.opens, minutes), startStar, targetStar);
+  const resetMinutes = formed ? (Date.parse(untilIso) - Date.parse(last.date)) / 60000 : Infinity;
+  const tableRows = PROJECTION_HOURS.filter((hours) => hours * 60 < resetMinutes).map((hours) => ({
+    hours,
+    date: new Date(Date.parse(last.date) + hours * 3600000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    value: valueAt(hours * 60),
+  }));
+  return {
+    series: [...measuredSeries, ...buildFutureBlanks(rows)],
+    extraSeries: [{ key: "projection", series: rows, color: PROJECTION_COLOR, strokeWidth: 1.5 }],
+    table: {
+      rows: tableRows,
+      floorAt: formed ? null : projectionTable(last.date, rows[0].expected, []).floorAt,
+      reset: formed ? { date: untilIso, value: rows[rows.length - 1].expected } : null,
+    },
+    formed: formed ? { ranges: formatRanges(cls.formed), resetDate: untilIso } : null,
+  };
+}
+
+function ProjectionBlock({ projection, available, unavailableKey = "sfhistoryDiscovery.projection.unavailable", unavailableVars }) {
   const { t, language } = useTranslation();
-  if (!available) return <p className="text-sm text-slate-400">{t("sfhistoryDiscovery.projection.unavailable")}</p>;
+  if (!available) return <p className="text-sm text-slate-400">{t(unavailableKey, unavailableVars)}</p>;
   if (!projection) return null;
-  const { rows, floorAt } = projection.table;
+  const { rows, floorAt, reset } = projection.table;
+  const noteText = projection.formed
+    ? t("sfhistoryDiscovery.projection.noteFormed", {
+        ranges: projection.formed.ranges,
+        timestamp: formatTimestamp(projection.formed.resetDate, { locale: language }),
+      })
+    : t("sfhistoryDiscovery.projection.note");
   return (
     <div className="space-y-2">
       <h3 className="text-base font-semibold text-slate-100">{t("sfhistoryDiscovery.projection.title")}</h3>
-      <p className="text-sm text-slate-400">{t("sfhistoryDiscovery.projection.note")}</p>
+      <p className="text-sm text-slate-400">{noteText}</p>
       <div className="sfh-summary-card overflow-x-auto">
         <table className="w-full text-sm">
           <tbody className="divide-y divide-slate-800">
@@ -71,6 +120,15 @@ function ProjectionBlock({ projection, available }) {
                 </td>
               </tr>
             ))}
+            {reset ? (
+              <tr>
+                <td className="py-1.5 pr-3 text-slate-300">{t("sfhistoryDiscovery.projection.beforeReset")}</td>
+                <td className="py-1.5 pr-3 text-slate-400">{formatTimestamp(reset.date, { locale: language })}</td>
+                <td className="py-1.5 text-right tabular-nums text-slate-100" title={reset.value != null ? formatExactNeso(reset.value) : undefined}>
+                  {reset.value != null ? formatCompactNeso(reset.value) : "--"}
+                </td>
+              </tr>
+            ) : null}
             {floorAt ? (
               <tr>
                 <td colSpan={3} className="py-1.5 text-slate-300">
@@ -280,30 +338,39 @@ export default function DiscoveryRoot({ showExpected = false }) {
     return ranges.length ? t("sfhistory.formingBands.note", { ranges: ranges.join(" / ") }) : null;
   }, [historyState.points, t]);
 
-  // IMPL_PLAN_SH53: "if nobody enhances" curves -- only when EVERY price the
-  // selection depends on is `D` (D2). A `C` price is never extrapolated.
-  const historyProjectable = useMemo(
+  // IMPL_PLAN_SH53/SH54: "if nobody enhances" line for the SF section. `D`
+  // prices use x0.99/min; verified `C` prices fall straight until the next
+  // 00:00 UTC re-set (decayProjection.js). Unverified `C` -> no line.
+  const historyProjection = useMemo(
     () =>
-      range != null &&
-      historyState.status === "ready" &&
-      isProjectable(latestPoint(historyState.points)?.steps, requiredPriceStars(range.startStar, range.targetStar)),
-    [historyState, range],
+      historyState.status === "ready"
+        ? buildSfProjection({
+            points: historyState.points,
+            range,
+            measuredSeries: historySeries,
+            granularityMinutes: historyState.granularityMinutes,
+            formatRanges: (indices) =>
+              formatFormingBandRanges(starRangesFromIndices(indices), (startStar, endStar) =>
+                startStar === endStar
+                  ? t("sfhistory.formingBands.rangeSingle", { star: startStar })
+                  : t("sfhistory.formingBands.range", { start: startStar, end: endStar }),
+              ).join(" / "),
+          })
+        : null,
+    [historyState, range, historySeries, t],
   );
-  const historyProjection = useMemo(() => {
-    const last = latestPoint(historyState.points);
-    return historyProjectable && last && historyCurrentExpected != null
-      ? buildProjection(historySeries, last.date, historyCurrentExpected, historyState.granularityMinutes)
-      : null;
-  }, [historyProjectable, historyState, historySeries, historyCurrentExpected]);
+  const historyProjectionDrawn = historyProjection != null && !historyProjection.unavailable;
 
   const selectedCubeIndex = useMemo(
     () => cubeOrderFromCubes(cubeHistoryState.cubes).indexOf(selectedCubeItemId),
     [cubeHistoryState.cubes, selectedCubeItemId],
   );
+  // IMPL_PLAN_SH53: cube section -- only when the selected cube's price is `D`.
   const cubeProjectable = useMemo(
     () => cubeHistoryState.status === "ready" && isProjectable(latestPoint(cubeHistoryState.points)?.steps, [selectedCubeIndex]),
     [cubeHistoryState, selectedCubeIndex],
   );
+
   const cubeProjection = useMemo(() => {
     const last = latestPoint(cubeHistoryState.points);
     const current = cubeProjectable && last ? last.cubes?.[selectedCubeIndex] ?? null : null;
@@ -423,12 +490,16 @@ export default function DiscoveryRoot({ showExpected = false }) {
                   </div>
                   <div className="sfh-summary-card">
                     <SfHistoryChart
-                      series={historyProjection?.series ?? historySeries}
-                      extraSeries={historyProjection?.extraSeries}
+                      series={historyProjectionDrawn ? historyProjection.series : historySeries}
+                      extraSeries={historyProjectionDrawn ? historyProjection.extraSeries : undefined}
                       pointKind="instant"
                     />
                   </div>
-                  <ProjectionBlock projection={historyProjection} available={historyProjectable} />
+                  <ProjectionBlock
+                    projection={historyProjectionDrawn ? historyProjection : null}
+                    available={!historyProjection?.unavailable}
+                    unavailableVars={{ ranges: historyProjection?.ranges }}
+                  />
                 </>
               )}
             </section>
@@ -460,7 +531,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
                       pointKind="instant"
                     />
                   </div>
-                  <ProjectionBlock projection={cubeProjection} available={cubeProjectable} />
+                  <ProjectionBlock projection={cubeProjection} available={cubeProjectable} unavailableKey="sfhistoryDiscovery.projection.unavailableCube" />
                 </>
               )}
             </section>
