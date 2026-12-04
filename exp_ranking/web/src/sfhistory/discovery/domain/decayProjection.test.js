@@ -11,6 +11,7 @@ import {
   buildProjectedPoints,
   buildProjectionRows,
   classifyProjection,
+  formedDayBase,
   formedDayOpen,
   isProjectable,
   minutesToFloor,
@@ -326,5 +327,56 @@ describe("pending: day span shorter than FORMED_RULE_MIN_SPAN_MINUTES (SH-54 rev
     expect(both.unverified).toEqual([0]);
     const withDash = pts.map((p) => ({ ...p, prices: [...p.prices, null], steps: "CC-" }));
     expect(classifyProjection(withDash, [0, 1, 2]).mode).toBe("missing");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SH-55: formedDayBase. Hand-written series (values from the plan, not the formula).
+function dayAt(list, steps = "C") {
+  return list.map(([hhmm, price]) => ({ date: `2026-12-04T${hhmm}:00Z`, prices: [price], steps }));
+}
+const SERIES_A = dayAt([["00:14", 1196500], ["00:29", 1192750], ["00:44", 1189000], ["12:14", 1016500]]);
+const SERIES_B = dayAt([
+  ["00:14", 1196500], ["00:29", 1192750], ["00:44", 1189000], ["00:59", 1185250], ["01:14", 1181500],
+  ["01:29", 1360000], ["01:44", 1356250], ["01:59", 1352500],
+]);
+const SERIES_C = [...SERIES_B.slice(0, 5), ...dayAt([["01:29", 1600000], ["01:44", 1591500], ["01:59", 1583000]])];
+const SERIES_D = dayAt([["00:14", 1377511.25], ["00:29", 1373761.25], ["00:44", 1370011.25]]);
+
+describe("formedDayBase (SH-55 acceptance 1-7)", () => {
+  it("A: no enhancement -> 15,000/h, also from a single point", () => {
+    expect(Math.abs(formedDayBase(SERIES_A, 0) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(formedDayBase(SERIES_A.slice(0, 1), 0) - 15000)).toBeLessThanOrEqual(0.01);
+  });
+  it("B: after an enhancement (rise ignored) -> 15,000/h", () => {
+    expect(Math.abs(formedDayBase(SERIES_B, 0) - 15000)).toBeLessThanOrEqual(0.01);
+  });
+  it("C: a faster stretch after the enhancement does not drag the base", () => {
+    expect(Math.abs(formedDayBase(SERIES_C, 0) - 15000)).toBeLessThanOrEqual(0.01);
+  });
+  it("D: enhancement before the first record -> one point over-estimates (KNOWN accepted risk), two points fix it", () => {
+    expect(Math.abs(formedDayBase(SERIES_D.slice(0, 1), 0) - 17269.26)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(formedDayBase(SERIES_D.slice(0, 2), 0) - 15000)).toBeLessThanOrEqual(0.01);
+  });
+  it("uses only the trailing C run (D -> C part-way through the day)", () => {
+    const mixed = [
+      { date: "2026-12-04T00:14:00Z", prices: [5], steps: "D" },
+      { date: "2026-12-04T00:29:00Z", prices: [9], steps: "D" },
+      ...dayAt([["00:44", 1189000], ["00:59", 1185250]]),
+    ];
+    expect(Math.abs(formedDayBase(mixed, 0) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(formedDayBase([...SERIES_A.slice(0, 2), { date: "2026-12-04T00:59:00Z", prices: [7], steps: "D" }], 0)).toBeNull();
+  });
+  it("rises / flat pairs are not counted as drops (first term only)", () => {
+    const rising = dayAt([["00:14", 1196500], ["00:29", 1200000]]);
+    expect(Math.abs(formedDayBase(rising, 0) - 15000)).toBeLessThanOrEqual(0.01);
+    const flat = dayAt([["00:14", 1196500], ["00:29", 1196500]]);
+    expect(Math.abs(formedDayBase(flat, 0) - 15000)).toBeLessThanOrEqual(0.01);
+  });
+  it("ignores the previous UTC day; bad input -> null", () => {
+    const prev = [{ date: "2026-12-03T23:59:00Z", prices: [1], steps: "C" }];
+    expect(Math.abs(formedDayBase([...prev, ...SERIES_A.slice(0, 1)], 0) - 15000)).toBeLessThanOrEqual(0.01);
+    expect(formedDayBase([], 0)).toBeNull();
+    expect(formedDayBase(SERIES_A, 3)).toBeNull();
   });
 });

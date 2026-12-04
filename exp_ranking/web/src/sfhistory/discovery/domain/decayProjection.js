@@ -257,3 +257,42 @@ export function starRangesFromIndices(indices) {
   }
   return ranges;
 }
+
+/** SH-55: the day's base pace (NESO per hour) of a formed (`C`) band --
+ * `min(first term, slowest observed per-step drop)`:
+ *  - first term: `FORMED_DROP_PER_HOUR * first.price / (1 - FORMED_DROP_PER_HOUR * h_first)`,
+ *    i.e. 1.25% of the day's open back-computed from the first point of the run
+ *    (exact for a day with no enhancement before that point);
+ *  - slowest drop: `(p_i - p_{i+1}) / dh` over consecutive points where the
+ *    price FELL (a rise = an enhancement, flat = ignored).
+ * The run = the latest point's UTC day, walking back from the latest point
+ * while the band is `C` with a positive finite price. After an enhancement
+ * the band keeps the same amount-per-hour pace (LULU-195 addendum, LULU-197),
+ * possibly with a temporarily faster stretch on top, so the slowest pace of
+ * the day is the base. Known accepted risk (SH-55 D7): with only the first
+ * point after a large early enhancement the first term is too high until the
+ * second point arrives. `null` if the latest point is not a usable `C`. */
+export function formedDayBase(points, index) {
+  if (!Array.isArray(points) || points.length === 0) return null;
+  const last = points[points.length - 1];
+  const dayStart = utcDayStartMs(last?.date);
+  if (dayStart == null) return null;
+  const run = [];
+  for (let k = points.length - 1; k >= 0; k -= 1) {
+    const point = points[k];
+    if (utcDayStartMs(point?.date) !== dayStart) break;
+    if (typeof point.steps !== "string" || point.steps[index] !== "C" || !isPositiveFinite(point.prices?.[index])) break;
+    run.unshift(point);
+  }
+  if (run.length === 0 || run[run.length - 1] !== last) return null;
+  const hoursOf = (point) => (Date.parse(point.date) - dayStart) / MS_PER_HOUR;
+  const denominator = 1 - FORMED_DROP_PER_HOUR * hoursOf(run[0]);
+  if (!(denominator > 0)) return null;
+  let base = (FORMED_DROP_PER_HOUR * run[0].prices[index]) / denominator;
+  for (let k = 0; k + 1 < run.length; k += 1) {
+    const dh = hoursOf(run[k + 1]) - hoursOf(run[k]);
+    const drop = run[k].prices[index] - run[k + 1].prices[index];
+    if (dh > 0 && drop > 0) base = Math.min(base, drop / dh);
+  }
+  return Number.isFinite(base) && base > 0 ? base : null;
+}
