@@ -9,6 +9,13 @@ import { buildExpectedSeries, defaultPresetForMaxStar, isValidStarRange } from "
 import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint, shouldLoadPriceHistory } from "./domain/discoverySeries.js";
 import { cubeOrderFromCubes, defaultCubeSelection, formingCubeNamesFromSteps, shouldLoadCubePriceHistory } from "./domain/discoveryCubeSeries.js";
 import { buildCubeSeries } from "../domain/cubeSeries.js";
+import { requiredPriceStars } from "../starforce.js";
+import {
+  buildFutureBlanks,
+  buildProjectionRows,
+  isProjectable,
+  projectionTable,
+} from "./domain/decayProjection.js";
 import { isObservationStale } from "./domain/bands.js";
 import { resolveCarriedSelection } from "../domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "../selectionStore.js";
@@ -21,6 +28,62 @@ import DiscoveryEquipmentSelector from "./components/DiscoveryEquipmentSelector.
 import DiscoveryPriceTable from "./components/DiscoveryPriceTable.jsx";
 import DiscoveryRecentList from "./components/DiscoveryRecentList.jsx";
 import "../sfhistory.css";
+
+// IMPL_PLAN_SH53: horizon of the dashed curve (D5), the table's hours (D6)
+// and the curve's colour (distinct from the measured cyan line).
+const PROJECTION_HORIZON_MINUTES = 360;
+const PROJECTION_DEFAULT_STEP_MINUTES = 15;
+const PROJECTION_HOURS = [1, 3, 6, 12, 24];
+const PROJECTION_COLOR = "#fbbf24";
+
+/** The "if nobody enhances" curve for one section: the main series with
+ * blank future rows appended (so the chart has x positions for them) plus
+ * the dashed overlay. `null` when there is nothing to draw. NOT a forecast. */
+function buildProjection(measuredSeries, lastDate, current, granularityMinutes) {
+  const stepMinutes = Number.isInteger(granularityMinutes) && granularityMinutes > 0 ? granularityMinutes : PROJECTION_DEFAULT_STEP_MINUTES;
+  const rows = buildProjectionRows(lastDate, current, { stepMinutes, horizonMinutes: PROJECTION_HORIZON_MINUTES });
+  if (rows.length < 2) return null;
+  return {
+    series: [...measuredSeries, ...buildFutureBlanks(rows)],
+    extraSeries: [{ key: "projection", series: rows, color: PROJECTION_COLOR, strokeWidth: 1.5 }],
+    table: projectionTable(lastDate, current, PROJECTION_HOURS),
+  };
+}
+
+function ProjectionBlock({ projection, available }) {
+  const { t, language } = useTranslation();
+  if (!available) return <p className="text-sm text-slate-400">{t("sfhistoryDiscovery.projection.unavailable")}</p>;
+  if (!projection) return null;
+  const { rows, floorAt } = projection.table;
+  return (
+    <div className="space-y-2">
+      <h3 className="text-base font-semibold text-slate-100">{t("sfhistoryDiscovery.projection.title")}</h3>
+      <p className="text-sm text-slate-400">{t("sfhistoryDiscovery.projection.note")}</p>
+      <div className="sfh-summary-card overflow-x-auto">
+        <table className="w-full text-sm">
+          <tbody className="divide-y divide-slate-800">
+            {rows.map((row) => (
+              <tr key={row.hours}>
+                <td className="py-1.5 pr-3 text-slate-300">{t("sfhistoryDiscovery.projection.after", { hours: row.hours })}</td>
+                <td className="py-1.5 pr-3 text-slate-400">{formatTimestamp(row.date, { locale: language })}</td>
+                <td className="py-1.5 text-right tabular-nums text-slate-100" title={row.value != null ? formatExactNeso(row.value) : undefined}>
+                  {row.value != null ? formatCompactNeso(row.value) : "--"}
+                </td>
+              </tr>
+            ))}
+            {floorAt ? (
+              <tr>
+                <td colSpan={3} className="py-1.5 text-slate-300">
+                  {t("sfhistoryDiscovery.projection.toFloor", { timestamp: formatTimestamp(floorAt.date, { locale: language }) })}
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 /**
  * `#/starforce/discovery` (IMPL_PLAN_SH32 §2 C): a dedicated page for
@@ -53,10 +116,10 @@ export default function DiscoveryRoot({ showExpected = false }) {
   const [pricesState, setPricesState] = useState({ status: "idle", itemName: null, upgradeCount: 25, observedAt: null, bands: [], cubes: [] });
   // IMPL_PLAN_SH51: the 5-min-poll price history (server defaults for
   // granularity/days -- this page never picks them).
-  const [historyState, setHistoryState] = useState({ status: "idle", points: [], maxStar: null });
+  const [historyState, setHistoryState] = useState({ status: "idle", points: [], maxStar: null, granularityMinutes: null });
   // IMPL_PLAN_SH52: the 5-min-poll CUBE price history (same expected-route
   // gate as the star-force history above).
-  const [cubeHistoryState, setCubeHistoryState] = useState({ status: "idle", cubes: [], points: [] });
+  const [cubeHistoryState, setCubeHistoryState] = useState({ status: "idle", cubes: [], points: [], granularityMinutes: null });
   const [selectedCubeItemId, setSelectedCubeItemId] = useState(null);
   const [range, setRange] = useState(null); // { startStar, targetStar }
   const [recentState, setRecentState] = useState({ status: "loading", days: null, items: [] });
@@ -146,7 +209,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
         setHistoryState({ status: "error", points: [], maxStar: null });
         return;
       }
-      setHistoryState({ status: "ready", points: result.points, maxStar: result.maxStar });
+      setHistoryState({ status: "ready", points: result.points, maxStar: result.maxStar, granularityMinutes: result.granularityMinutes });
       // design §7.1: never open on a range beyond the data-derived maxStar.
       setRange((prev) =>
         prev && result.maxStar != null && isValidStarRange(prev.startStar, prev.targetStar, result.maxStar)
@@ -177,7 +240,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
         setCubeHistoryState({ status: "error", cubes: [], points: [] });
         return;
       }
-      setCubeHistoryState({ status: "ready", cubes: result.cubes, points: result.points });
+      setCubeHistoryState({ status: "ready", cubes: result.cubes, points: result.points, granularityMinutes: result.granularityMinutes });
       setSelectedCubeItemId((prev) =>
         result.cubes.some((cube) => cube.cubeItemId === prev) ? prev : defaultCubeSelection(result.cubes),
       );
@@ -216,6 +279,36 @@ export default function DiscoveryRoot({ showExpected = false }) {
     );
     return ranges.length ? t("sfhistory.formingBands.note", { ranges: ranges.join(" / ") }) : null;
   }, [historyState.points, t]);
+
+  // IMPL_PLAN_SH53: "if nobody enhances" curves -- only when EVERY price the
+  // selection depends on is `D` (D2). A `C` price is never extrapolated.
+  const historyProjectable = useMemo(
+    () =>
+      range != null &&
+      historyState.status === "ready" &&
+      isProjectable(latestPoint(historyState.points)?.steps, requiredPriceStars(range.startStar, range.targetStar)),
+    [historyState, range],
+  );
+  const historyProjection = useMemo(() => {
+    const last = latestPoint(historyState.points);
+    return historyProjectable && last && historyCurrentExpected != null
+      ? buildProjection(historySeries, last.date, historyCurrentExpected, historyState.granularityMinutes)
+      : null;
+  }, [historyProjectable, historyState, historySeries, historyCurrentExpected]);
+
+  const selectedCubeIndex = useMemo(
+    () => cubeOrderFromCubes(cubeHistoryState.cubes).indexOf(selectedCubeItemId),
+    [cubeHistoryState.cubes, selectedCubeItemId],
+  );
+  const cubeProjectable = useMemo(
+    () => cubeHistoryState.status === "ready" && isProjectable(latestPoint(cubeHistoryState.points)?.steps, [selectedCubeIndex]),
+    [cubeHistoryState, selectedCubeIndex],
+  );
+  const cubeProjection = useMemo(() => {
+    const last = latestPoint(cubeHistoryState.points);
+    const current = cubeProjectable && last ? last.cubes?.[selectedCubeIndex] ?? null : null;
+    return current != null ? buildProjection(cubeSeries, last.date, current, cubeHistoryState.granularityMinutes) : null;
+  }, [cubeProjectable, cubeHistoryState, cubeSeries, selectedCubeIndex]);
 
   const selectedItem = useMemo(
     () => equipmentState.items.find((item) => item.itemId === selectedItemId) ?? null,
@@ -329,8 +422,13 @@ export default function DiscoveryRoot({ showExpected = false }) {
                     ) : null}
                   </div>
                   <div className="sfh-summary-card">
-                    <SfHistoryChart series={historySeries} pointKind="instant" />
+                    <SfHistoryChart
+                      series={historyProjection?.series ?? historySeries}
+                      extraSeries={historyProjection?.extraSeries}
+                      pointKind="instant"
+                    />
                   </div>
+                  <ProjectionBlock projection={historyProjection} available={historyProjectable} />
                 </>
               )}
             </section>
@@ -356,8 +454,13 @@ export default function DiscoveryRoot({ showExpected = false }) {
                   />
                   {cubeFormingNote != null ? <p className="text-sm text-slate-400">{cubeFormingNote}</p> : null}
                   <div className="sfh-summary-card">
-                    <SfHistoryChart series={cubeSeries} pointKind="instant" />
+                    <SfHistoryChart
+                      series={cubeProjection?.series ?? cubeSeries}
+                      extraSeries={cubeProjection?.extraSeries}
+                      pointKind="instant"
+                    />
                   </div>
+                  <ProjectionBlock projection={cubeProjection} available={cubeProjectable} />
                 </>
               )}
             </section>

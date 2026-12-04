@@ -749,6 +749,13 @@
       "noData": "Aún no hay suficientes precios registrados para dibujar un historial.",
       "formingNote": "Aún en formación: {{cubes}}"
     },
+    "projection": {
+      "title": "Si nadie mejora",
+      "note": "Baja un 1 % cada minuto (semivida de unos 69 min). Si alguien mejora, el precio sube, así que el precio real puede quedar por encima de esta línea, pero nunca por debajo.",
+      "unavailable": "Este rango incluye precios ya formados, por lo que no se muestra ninguna bajada.",
+      "after": "Dentro de {{hours}} h",
+      "toFloor": "Llega al mínimo de 0,000001 el {{timestamp}}"
+    },
     "prices": {
       "star": "Estrella",
       "price": "Precio (NESO)",

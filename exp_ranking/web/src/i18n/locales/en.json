@@ -749,6 +749,13 @@
       "noData": "Not enough recorded prices to draw a history yet.",
       "formingNote": "Still forming: {{cubes}}"
     },
+    "projection": {
+      "title": "If nobody enhances",
+      "note": "Falls 1% every minute (half-life about 69 min). If anyone enhances, the price goes up, so the real price can end up higher than this line, but never lower.",
+      "unavailable": "This range includes already-formed prices, so no decline is shown for it.",
+      "after": "After {{hours}} h",
+      "toFloor": "Reaches the floor of 0.000001 at {{timestamp}}"
+    },
     "prices": {
       "star": "Star",
       "price": "Price (NESO)",
