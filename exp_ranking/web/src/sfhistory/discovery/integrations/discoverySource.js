@@ -134,6 +134,39 @@ export function normalizeDiscoveryRecentPayload(payload) {
   return { ok: true, code: "ok", days: Number.isInteger(payload.days) ? payload.days : null, items };
 }
 
+/** IMPL_PLAN_SH51: `/sf-history/discovery/price-history` -> cross-band
+ * snapshots in the same `points[{ date, prices[], ... }]` shape
+ * `/sf-history/prices` uses, so `domain/series.js#buildExpectedSeries`
+ * consumes `points` unchanged. `prices[i]` stays `null` where the band has
+ * no row; the price floor (1e-06) is a REAL number and passes through as
+ * one (never nulled). `maxStar` is data-derived server-side (`null` when no
+ * band ever rose above the floor). `itemId`/`upgradeCount` are request-echo
+ * fields nothing downstream reads (see contract.test.js). */
+export function normalizeDiscoveryPriceHistoryPayload(payload, expectedItemId) {
+  const empty = { itemName: null, granularityMinutes: null, days: null, startDate: null, endDate: null, maxStar: null, points: [] };
+  if (!payload || payload.itemId !== expectedItemId || !Array.isArray(payload.points)) {
+    return { ok: false, code: "invalidFormat", ...empty };
+  }
+  const points = payload.points
+    .filter((point) => typeof point?.date === "string" && Array.isArray(point?.prices))
+    .map((point) => ({
+      date: point.date,
+      prices: point.prices.map(toFiniteOrNull),
+      steps: typeof point.steps === "string" ? point.steps : "",
+    }));
+  return {
+    ok: true,
+    code: "ok",
+    itemName: toNonEmptyStringOrNull(payload.itemName),
+    granularityMinutes: Number.isInteger(payload.granularityMinutes) ? payload.granularityMinutes : null,
+    days: Number.isInteger(payload.days) ? payload.days : null,
+    startDate: toNonEmptyStringOrNull(payload.startDate),
+    endDate: toNonEmptyStringOrNull(payload.endDate),
+    maxStar: Number.isInteger(payload.maxStar) ? payload.maxStar : null,
+    points,
+  };
+}
+
 export function createDiscoverySource({
   baseUrl = import.meta.env.VITE_SF_HISTORY_API_BASE || DEFAULT_DISCOVERY_API_BASE,
   fetchImpl = (...args) => fetch(...args),
@@ -157,6 +190,24 @@ export function createDiscoverySource({
           return { ok: false, code: response.status === 404 ? "notFound" : "httpError", ...empty };
         }
         return normalizeDiscoveryPricesPayload(await response.json(), itemId);
+      } catch (error) {
+        return { ok: false, code: error?.name === "AbortError" ? "aborted" : "networkError", ...empty };
+      }
+    },
+
+    /** IMPL_PLAN_SH51: `granularityMinutes`/`days` are sent only when given
+     * (the server's own defaults, 15 / 14, apply otherwise). */
+    async loadPriceHistory(itemId, { granularityMinutes, days, signal } = {}) {
+      const empty = { itemName: null, granularityMinutes: null, days: null, startDate: null, endDate: null, maxStar: null, points: [] };
+      const params = [`itemId=${encodeURIComponent(itemId)}`];
+      if (Number.isInteger(granularityMinutes)) params.push(`granularityMinutes=${granularityMinutes}`);
+      if (Number.isInteger(days)) params.push(`days=${days}`);
+      try {
+        const response = await fetchImpl(`${baseUrl}/sf-history/discovery/price-history?${params.join("&")}`, { signal });
+        if (!response.ok) {
+          return { ok: false, code: response.status === 404 ? "notFound" : "httpError", ...empty };
+        }
+        return normalizeDiscoveryPriceHistoryPayload(await response.json(), itemId);
       } catch (error) {
         return { ok: false, code: error?.name === "AbortError" ? "aborted" : "networkError", ...empty };
       }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createDiscoverySource,
   normalizeDiscoveryEquipmentPayload,
+  normalizeDiscoveryPriceHistoryPayload,
   normalizeDiscoveryPricesPayload,
   normalizeDiscoveryRecentPayload,
 } from "./discoverySource.js";
@@ -209,6 +210,34 @@ describe("createDiscoverySource", () => {
     expect(result).toEqual({ ok: false, code: "notFound", itemName: null, upgradeCount: 0, observedAt: null, bands: [], cubes: [] });
   });
 
+  it("loadPriceHistory sends only the given params, maps 404 -> notFound", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: false, status: 404 });
+    const source = createDiscoverySource({ baseUrl: "https://x", fetchImpl });
+    const result = await source.loadPriceHistory(1113306);
+    expect(fetchImpl).toHaveBeenCalledWith("https://x/sf-history/discovery/price-history?itemId=1113306", { signal: undefined });
+    expect(result).toMatchObject({ ok: false, code: "notFound", maxStar: null, points: [] });
+    await source.loadPriceHistory(1113306, { granularityMinutes: 15, days: 14 });
+    expect(fetchImpl).toHaveBeenLastCalledWith(
+      "https://x/sf-history/discovery/price-history?itemId=1113306&granularityMinutes=15&days=14",
+      { signal: undefined },
+    );
+  });
+
+  it("loadPriceHistory normalizes a good payload and maps a throw", async () => {
+    const payload = {
+      itemId: 1113306, itemName: "Endless Terror", upgradeCount: 25, granularityMinutes: 15, days: 14,
+      startDate: "a", endDate: "b", maxStar: 23,
+      points: [{ date: "2026-12-03T00:14:00Z", prices: [1e-6, 5, null], steps: "DC-" }],
+    };
+    const source = createDiscoverySource({ baseUrl: "https://x", fetchImpl: vi.fn().mockResolvedValue({ ok: true, json: async () => payload }) });
+    const result = await source.loadPriceHistory(1113306);
+    expect(result.ok).toBe(true);
+    expect(result.maxStar).toBe(23);
+    expect(result.points[0].prices).toEqual([1e-6, 5, null]);
+    const failing = createDiscoverySource({ baseUrl: "https://x", fetchImpl: vi.fn().mockRejectedValue(new Error("boom")) });
+    expect((await failing.loadPriceHistory(1)).code).toBe("networkError");
+  });
+
   it("loadRecent omits ?days= when not an integer, includes it otherwise", async () => {
     const fetchImpl = vi.fn().mockResolvedValue({ ok: true, json: async () => recentPayload });
     const source = createDiscoverySource({ baseUrl: "https://x", fetchImpl });
@@ -228,5 +257,32 @@ describe("createDiscoverySource", () => {
     const fetchImplAbort = vi.fn().mockRejectedValue(abortError);
     const abortSource = createDiscoverySource({ baseUrl: "https://x", fetchImpl: fetchImplAbort });
     expect((await abortSource.loadPrices(1)).code).toBe("aborted");
+  });
+});
+
+describe("normalizeDiscoveryPriceHistoryPayload (IMPL_PLAN_SH51)", () => {
+  const good = {
+    itemId: 7, itemName: "X", granularityMinutes: 15, days: 14, startDate: "s", endDate: "e", maxStar: null,
+    points: [
+      { date: "2026-12-03T00:14:00Z", prices: [1e-6, "bad", 3], steps: "DDC" },
+      { date: 5, prices: [1] },
+      { date: "2026-12-03T00:29:00Z", prices: [2] },
+    ],
+  };
+
+  it("keeps the floor as a number, nulls non-finite entries, drops malformed points, keeps maxStar null", () => {
+    const result = normalizeDiscoveryPriceHistoryPayload(good, 7);
+    expect(result.ok).toBe(true);
+    expect(result.maxStar).toBeNull();
+    expect(result.points).toEqual([
+      { date: "2026-12-03T00:14:00Z", prices: [1e-6, null, 3], steps: "DDC" },
+      { date: "2026-12-03T00:29:00Z", prices: [2], steps: "" },
+    ]);
+  });
+
+  it("rejects a wrong itemId or missing points", () => {
+    expect(normalizeDiscoveryPriceHistoryPayload(good, 8).code).toBe("invalidFormat");
+    expect(normalizeDiscoveryPriceHistoryPayload({ itemId: 7 }, 7).code).toBe("invalidFormat");
+    expect(normalizeDiscoveryPriceHistoryPayload(null, 7).code).toBe("invalidFormat");
   });
 });

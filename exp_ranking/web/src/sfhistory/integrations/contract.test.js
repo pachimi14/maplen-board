@@ -14,6 +14,7 @@
 // domain module sitting right next to it -- no new tooling invented here).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { normalizeDiscoveryPriceHistoryPayload } from "../discovery/integrations/discoverySource.js";
 import { normalizeCubePricesPayload, normalizeEquipmentPayload, normalizeLatestPayload, normalizePricesPayload } from "./sfHistorySource.js";
 
 const CONTRACT = JSON.parse(
@@ -53,6 +54,13 @@ const INTENTIONALLY_DROPPED = {
   equipment: {
     root: ["generatedAt", "excluded"],
     item: [],
+  },
+  // IMPL_PLAN_SH51: request-echo fields nothing downstream reads (the caller
+  // already knows the itemId it asked for; the fixed 25 is the length of
+  // every `prices`/`steps`).
+  discoveryPriceHistory: {
+    root: ["itemId", "upgradeCount"],
+    point: [],
   },
 };
 
@@ -186,6 +194,42 @@ describe("contract: /sf-history/cube-prices", () => {
       INTENTIONALLY_DROPPED.cubePrices.point,
       (field) => seen.has(field),
       "cubePrices.point",
+    );
+  });
+});
+
+describe("contract: /sf-history/discovery/price-history", () => {
+  const payload = {
+    itemId: 1113306,
+    itemName: "Endless Terror",
+    upgradeCount: 25,
+    granularityMinutes: 15,
+    days: 14,
+    startDate: "2026-11-30T10:19:00Z",
+    endDate: "2026-12-04T04:35:00Z",
+    maxStar: 23,
+    points: [{ date: "2026-12-03T00:14:00Z", prices: [1e-6, 2], steps: "DC" }],
+  };
+
+  it("keeps every contract root field, or documents the drop", () => {
+    const result = normalizeDiscoveryPriceHistoryPayload(payload, 1113306);
+    assertContractFieldsSurvive(
+      CONTRACT.discoveryPriceHistory.root,
+      INTENTIONALLY_DROPPED.discoveryPriceHistory.root,
+      (field) => Object.prototype.hasOwnProperty.call(result, field),
+      "discoveryPriceHistory.root",
+    );
+  });
+
+  it("keeps every contract point field, or documents the drop", () => {
+    const result = normalizeDiscoveryPriceHistoryPayload(payload, 1113306);
+    const seen = new Set();
+    result.points.forEach((point) => Object.keys(point).forEach((key) => seen.add(key)));
+    assertContractFieldsSurvive(
+      CONTRACT.discoveryPriceHistory.point,
+      INTENTIONALLY_DROPPED.discoveryPriceHistory.point,
+      (field) => seen.has(field),
+      "discoveryPriceHistory.point",
     );
   });
 });
