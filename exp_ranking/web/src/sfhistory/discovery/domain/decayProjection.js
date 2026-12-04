@@ -84,3 +84,151 @@ export function isProjectable(steps, indices) {
   if (typeof steps !== "string" || !Array.isArray(indices) || indices.length === 0) return false;
   return indices.every((index) => Number.isInteger(index) && index >= 0 && index < steps.length && steps[index] === STEP_FORMING);
 }
+
+// ---------------------------------------------------------------------------
+// IMPL_PLAN_SH54: formed (`step = C`) prices. Still NOT a forecast -- a
+// conditional "if nobody enhances" line, drawn only while the day's measured
+// data verifiably follows the rule below.
+
+/** Hourly drop of a `C` (formed) price, as a fraction of its value at 00:00
+ * UTC: `p(h) = open * (1 - FORMED_DROP_PER_HOUR * h)`, `h` = hours since
+ * 00:00 UTC. Source: LULU-195, measured 2026-12-04 -- straight-line fit slope
+ * 0.012503/h with residual 0.0000%; using 0.0125 the projection error is
+ * <= +0.0089% (always above the measurement = conservative). A MEASURED
+ * value, not a guess; 1 item, 2 bands, 3 days. The rule is re-set every
+ * 00:00 UTC (never extrapolate across it). */
+export const FORMED_DROP_PER_HOUR = 0.0125;
+
+/** Max relative difference between a measured `C` price and the rule for the
+ * day's every point (LULU-195: no-enhancement days <= 0.0089%, days with an
+ * enhancement 16-39% off). Any point outside this -> that star is
+ * "unverified" and no line is drawn for ranges depending on it. */
+export const FORMED_RULE_TOLERANCE = 0.001;
+
+const MS_PER_HOUR = 3600000;
+
+function utcDayStartMs(isoDate) {
+  const ms = Date.parse(isoDate);
+  if (!Number.isFinite(ms)) return null;
+  const d = new Date(ms);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+function toIsoNoMs(ms) {
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/** `00:00:00Z` of the UTC day after `isoDate`'s; `null` if unparseable. */
+export function nextUtcMidnight(isoDate) {
+  const start = utcDayStartMs(isoDate);
+  return start == null ? null : toIsoNoMs(start + 24 * MS_PER_HOUR);
+}
+
+function isPositiveFinite(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+/** The 00:00 UTC value (`open`) of band `index` if the latest point's UTC
+ * day follows the formed rule at EVERY point of that day (only that day's
+ * points are looked at); otherwise `null`. */
+export function formedDayOpen(points, index) {
+  if (!Array.isArray(points) || points.length === 0) return null;
+  const last = points[points.length - 1];
+  const dayStart = utcDayStartMs(last?.date);
+  if (dayStart == null) return null;
+  const day = points.filter((point) => utcDayStartMs(point?.date) === dayStart && Date.parse(point.date) <= Date.parse(last.date));
+  if (day.length === 0) return null;
+  const hoursOf = (point) => (Date.parse(point.date) - dayStart) / MS_PER_HOUR;
+  for (const point of day) {
+    if (typeof point.steps !== "string" || point.steps[index] !== "C" || !isPositiveFinite(point.prices?.[index])) return null;
+  }
+  const first = day[0];
+  const factor = 1 - FORMED_DROP_PER_HOUR * hoursOf(first);
+  if (!(factor > 0)) return null;
+  const open = first.prices[index] / factor;
+  for (const point of day) {
+    const rule = open * (1 - FORMED_DROP_PER_HOUR * hoursOf(point));
+    if (!(rule > 0) || Math.abs(point.prices[index] - rule) / rule > FORMED_RULE_TOLERANCE) return null;
+  }
+  return open;
+}
+
+/** Classifies the bands (`indices`, e.g. `requiredPriceStars(...)`) a range
+ * depends on, from the latest point's `steps`:
+ *  - "missing": an index out of range / not `D` or `C` / price null (wins)
+ *  - "unverified": some `C` fails `formedDayOpen`
+ *  - "formed": has `C`, all verified (`opens[index]` = day open)
+ *  - "forming": all `D` */
+export function classifyProjection(points, indices) {
+  const result = { mode: "missing", formed: [], unverified: [], opens: {} };
+  const last = Array.isArray(points) && points.length ? points[points.length - 1] : null;
+  if (!last || typeof last.steps !== "string" || !Array.isArray(last.prices) || !Array.isArray(indices) || indices.length === 0) return result;
+  const sorted = [...indices].sort((a, b) => a - b);
+  let missing = false;
+  for (const index of sorted) {
+    const step = Number.isInteger(index) && index >= 0 && index < last.steps.length ? last.steps[index] : null;
+    if ((step !== "D" && step !== "C") || last.prices[index] == null) {
+      missing = true;
+      continue;
+    }
+    if (step === "C") {
+      const open = formedDayOpen(points, index);
+      if (open == null) result.unverified.push(index);
+      else {
+        result.formed.push(index);
+        result.opens[index] = open;
+      }
+    }
+  }
+  result.mode = missing ? "missing" : result.unverified.length ? "unverified" : result.formed.length ? "formed" : "forming";
+  return result;
+}
+
+/** The price vector `minutes` after `lastPoint`, one price at a time:
+ * `D` -> `projectedValue`; `C` with a verified `opens[i]` -> the latest
+ * measured value minus `FORMED_DROP_PER_HOUR * open * hours` (floored);
+ * anything else passes through unchanged. */
+export function projectPricesAt(lastPoint, opens, minutes) {
+  const steps = lastPoint?.steps;
+  return (lastPoint?.prices ?? []).map((price, index) => {
+    if (price == null || typeof steps !== "string") return price;
+    if (steps[index] === "D") return projectedValue(price, minutes) ?? price;
+    if (steps[index] === "C" && opens?.[index] != null) {
+      return Math.max(price - FORMED_DROP_PER_HOUR * opens[index] * (minutes / 60), PRICE_FLOOR);
+    }
+    return price;
+  });
+}
+
+/** `[{ date, prices, steps, closed: false }]`: the latest point itself first,
+ * then every `stepMinutes` up to `horizonMinutes` -- or, with `untilIso`,
+ * up to and exactly ending at `untilIso` (never past it). */
+export function buildProjectedPoints(lastPoint, opens, { stepMinutes, horizonMinutes, untilIso }) {
+  if (!lastPoint || !Number.isInteger(stepMinutes) || stepMinutes <= 0 || addMinutesIso(lastPoint.date, 0) == null) return [];
+  const make = (date, minutes) => ({ date, prices: projectPricesAt(lastPoint, opens, minutes), steps: lastPoint.steps, closed: false });
+  const out = [{ date: lastPoint.date, prices: lastPoint.prices, steps: lastPoint.steps, closed: false }];
+  let total = horizonMinutes;
+  if (untilIso != null) {
+    total = (Date.parse(untilIso) - Date.parse(lastPoint.date)) / 60000;
+    if (!Number.isFinite(total) || total <= 0) return out;
+  }
+  if (!Number.isFinite(total)) return out;
+  for (let minutes = stepMinutes; minutes < total; minutes += stepMinutes) out.push(make(addMinutesIso(lastPoint.date, minutes), minutes));
+  if (untilIso != null) out.push(make(untilIso, total));
+  else if (total >= stepMinutes && total % stepMinutes === 0) out.push(make(addMinutesIso(lastPoint.date, total), total));
+  return out;
+}
+
+/** Band indices -> `[{ startStar, endStar }]` (☆ = index + 1, contiguous
+ * indices merged) -- the shape `domain/format.js#formatFormingBandRanges`
+ * takes. */
+export function starRangesFromIndices(indices) {
+  const ranges = [];
+  for (const index of [...(indices ?? [])].sort((a, b) => a - b)) {
+    const star = index + 1;
+    const last = ranges[ranges.length - 1];
+    if (last && last.endStar === star - 1) last.endStar = star;
+    else ranges.push({ startStar: star, endStar: star });
+  }
+  return ranges;
+}

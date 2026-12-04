@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { expectedStarforceCostExact } from "../../starforce.js";
+import { computeCurrentExpected } from "../../domain/series.js";
+import { expectedStarforceCostExact, requiredPriceStars } from "../../starforce.js";
 import {
   DECAY_PER_MINUTE,
   PRICE_FLOOR,
+  FORMED_DROP_PER_HOUR,
+  FORMED_RULE_TOLERANCE,
   buildFutureBlanks,
+  buildProjectedPoints,
   buildProjectionRows,
+  classifyProjection,
+  formedDayOpen,
   isProjectable,
   minutesToFloor,
+  nextUtcMidnight,
+  projectPricesAt,
   projectedValue,
+  starRangesFromIndices,
   projectionTable,
 } from "./decayProjection.js";
 
@@ -101,4 +110,170 @@ describe("linearity of expectedStarforceCostExact in the prices (acceptance 4, D
       expect(Math.abs(shrunk / base - k) / k).toBeLessThanOrEqual(1e-12);
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+// IMPL_PLAN_SH54
+const OPEN = 1200000;
+const MIN = 60000;
+// "base column": 2026-12-03 00:14 .. 12:14 every 15 min (49 points) on the rule.
+function baseColumn({ index = 0, steps = "C", mutate } = {}) {
+  const start = Date.parse("2026-12-03T00:00:00Z");
+  return Array.from({ length: 49 }, (_, k) => {
+    const ms = start + (14 + 15 * k) * MIN;
+    const h = (ms - start) / 3600000;
+    let price = OPEN * (1 - 0.0125 * h);
+    if (mutate) price = mutate(price, k);
+    const prices = Array(index + 1).fill(null);
+    prices[index] = price;
+    return { date: new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z"), prices, steps: steps.padEnd(index + 1, "-") };
+  });
+}
+
+describe("constants (SH-54 D1)", () => {
+  it("are the LULU-195 values", () => {
+    expect(FORMED_DROP_PER_HOUR).toBe(0.0125);
+    expect(FORMED_RULE_TOLERANCE).toBe(0.001);
+  });
+});
+
+describe("formedDayOpen (acceptance 1, 2)", () => {
+  const col = baseColumn();
+  it("recovers the open from the column (rule values match the plan's)", () => {
+    expect(col[0].prices[0]).toBeCloseTo(1196500, 0);
+    expect(col[24].prices[0]).toBeCloseTo(1106500, 0);
+    expect(col[48].prices[0]).toBeCloseTo(1016500, 0);
+    expect(Math.abs(formedDayOpen(col, 0) - OPEN)).toBeLessThanOrEqual(1);
+  });
+  it("tolerates a +0.05% shift, rejects +0.5%", () => {
+    expect(formedDayOpen(baseColumn({ mutate: (p, k) => (k === 20 ? p * 1.0005 : p) }), 0)).not.toBeNull();
+    expect(formedDayOpen(baseColumn({ mutate: (p, k) => (k === 20 ? p * 1.005 : p) }), 0)).toBeNull();
+  });
+  it("rejects a column that jumps x1.15 part-way", () => {
+    expect(formedDayOpen(baseColumn({ mutate: (p, k) => (k >= 30 ? p * 1.15 : p) }), 0)).toBeNull();
+  });
+  it("rejects when any of the day's points is not C", () => {
+    const bad = baseColumn();
+    bad[10] = { ...bad[10], steps: "D" };
+    expect(formedDayOpen(bad, 0)).toBeNull();
+  });
+  it("looks only at the latest point's UTC day", () => {
+    const prev = Array.from({ length: 5 }, (_, k) => ({ date: `2026-12-02T0${k}:00:00Z`, prices: [k * 777 + 1], steps: "D" }));
+    expect(Math.abs(formedDayOpen([...prev, ...baseColumn()], 0) - OPEN)).toBeLessThanOrEqual(1);
+  });
+  it("bad input -> null", () => {
+    expect(formedDayOpen([], 0)).toBeNull();
+    expect(formedDayOpen(null, 0)).toBeNull();
+    expect(formedDayOpen(baseColumn(), 3)).toBeNull();
+  });
+});
+
+describe("nextUtcMidnight (acceptance 3)", () => {
+  it("is the next 00:00:00Z", () => {
+    expect(nextUtcMidnight("2026-12-03T12:14:00Z")).toBe("2026-12-04T00:00:00Z");
+    expect(nextUtcMidnight("2026-12-03T23:59:00Z")).toBe("2026-12-04T00:00:00Z");
+    expect(nextUtcMidnight("2026-12-04T00:00:00Z")).toBe("2026-12-05T00:00:00Z");
+    expect(nextUtcMidnight("nope")).toBeNull();
+  });
+});
+
+describe("projectPricesAt (acceptance 4)", () => {
+  const last = { date: "2026-12-03T12:14:00Z", prices: [1016500, 20000], steps: "CD" };
+  const opens = { 0: OPEN };
+  it("C falls linearly from the measured value; D decays x0.99/min", () => {
+    for (const [minutes, expected] of [[60, 1001500], [180, 971500], [360, 926500], [706, 840000]]) {
+      expect(Math.abs(projectPricesAt(last, opens, minutes)[0] - expected)).toBeLessThanOrEqual(1);
+    }
+    expect(Math.abs(projectPricesAt(last, opens, 60)[1] - 10943.13)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(projectPricesAt(last, opens, 360)[1] - 536.66)).toBeLessThanOrEqual(0.01);
+  });
+  it("unverified C / '-' / null pass through unchanged", () => {
+    const passed = projectPricesAt({ prices: [5, 6, null], steps: "C-D" }, {}, 60);
+    expect(passed).toEqual([5, 6, null]);
+  });
+});
+
+describe("buildProjectedPoints (acceptance 5)", () => {
+  const col = baseColumn();
+  const last = col[col.length - 1];
+  const until = "2026-12-04T00:00:00Z";
+  const points = buildProjectedPoints(last, { 0: OPEN }, { stepMinutes: 15, untilIso: until });
+  it("ends exactly at untilIso, never past it, all open, starts at the latest point", () => {
+    expect(points[points.length - 1].date).toBe(until);
+    expect(points.filter((p) => Date.parse(p.date) > Date.parse(until))).toHaveLength(0);
+    expect(points.every((p) => p.closed === false)).toBe(true);
+    expect(points[0].prices).toEqual(last.prices);
+    expect(points[0].date).toBe(last.date);
+    expect(Math.abs(points[points.length - 1].prices[0] - 840000)).toBeLessThanOrEqual(1);
+  });
+  it("without untilIso uses the horizon (SH-53 compatible 24 steps)", () => {
+    const rows = buildProjectedPoints({ date: "2026-12-04T10:07:00Z", prices: [100], steps: "D" }, {}, { stepMinutes: 15, horizonMinutes: 360 });
+    expect(rows).toHaveLength(25);
+    expect(rows[24].date).toBe("2026-12-04T16:07:00Z");
+  });
+});
+
+describe("classifyProjection (acceptance 6)", () => {
+  it("forming / formed / unverified / missing", () => {
+    const d = [{ date: "2026-12-03T12:14:00Z", prices: [10, 20], steps: "DD" }];
+    expect(classifyProjection(d, [0, 1]).mode).toBe("forming");
+    const formed = classifyProjection(baseColumn(), [0]);
+    expect(formed.mode).toBe("formed");
+    expect(formed.formed).toEqual([0]);
+    expect(Math.abs(formed.opens[0] - OPEN)).toBeLessThanOrEqual(1);
+    const jumped = classifyProjection(baseColumn({ mutate: (p, k) => (k >= 30 ? p * 1.15 : p) }), [0]);
+    expect(jumped.mode).toBe("unverified");
+    expect(jumped.unverified).toEqual([0]);
+    const dash = [{ date: "2026-12-03T12:14:00Z", prices: [10, null], steps: "D-" }];
+    expect(classifyProjection(dash, [0, 1]).mode).toBe("missing");
+    expect(classifyProjection(dash, [0, 5]).mode).toBe("missing");
+  });
+  it("missing wins over unverified", () => {
+    const col = baseColumn({ index: 1, steps: "-C", mutate: (p, k) => (k >= 30 ? p * 1.15 : p) });
+    col.forEach((p) => { p.prices[0] = null; });
+    expect(classifyProjection(col, [0, 1]).mode).toBe("missing");
+    expect(classifyProjection([], [0]).mode).toBe("missing");
+  });
+});
+
+describe("linear decomposition and SH-53 agreement (acceptance 7, 8)", () => {
+  const stepsMixed = "D".repeat(15) + "CC" + "D".repeat(8);
+  const prices = Array.from({ length: 25 }, (_, i) => 150000 + i * 91234.5);
+  const opens = { 15: prices[15] * 1.1, 16: prices[16] * 1.07 };
+  const last = { date: "2026-12-03T05:00:00Z", prices, steps: stepsMixed };
+  for (const [startStar, targetStar] of [[0, 22], [0, 17], [19, 25]]) {
+    for (const minutes of [60, 180, 360]) {
+      it(`C + D split matches for ${startStar}->${targetStar} at ${minutes} min (<1e-9)`, () => {
+        const whole = computeCurrentExpected(projectPricesAt(last, opens, minutes), startStar, targetStar);
+        const atT = projectPricesAt(last, opens, minutes);
+        const onlyC = atT.map((p, i) => (stepsMixed[i] === "C" ? p : 0));
+        const onlyD = prices.map((p, i) => (stepsMixed[i] === "D" ? p : 0));
+        const split =
+          computeCurrentExpected(onlyC, startStar, targetStar) + computeCurrentExpected(onlyD, startStar, targetStar) * DECAY_PER_MINUTE ** minutes;
+        expect(Math.abs(whole - split) / whole).toBeLessThan(1e-9);
+      });
+    }
+  }
+  const allD = { date: "2026-12-03T05:00:00Z", prices, steps: "D".repeat(25) };
+  for (const [startStar, targetStar] of [[0, 15], [0, 10], [5, 12], [10, 16]]) {
+    for (const minutes of [60, 180, 360]) {
+      it(`per-price projection equals projectedValue(current) for all-D ${startStar}->${targetStar} at ${minutes} min (<1e-9)`, () => {
+        expect(requiredPriceStars(startStar, targetStar).length).toBeGreaterThan(0);
+        const now = computeCurrentExpected(prices, startStar, targetStar);
+        const perPrice = computeCurrentExpected(projectPricesAt(allD, {}, minutes), startStar, targetStar);
+        expect(Math.abs(perPrice - projectedValue(now, minutes)) / perPrice).toBeLessThan(1e-9);
+      });
+    }
+  }
+});
+
+describe("starRangesFromIndices (acceptance 9)", () => {
+  it("merges contiguous indices into star ranges", () => {
+    expect(starRangesFromIndices([15, 16])).toEqual([{ startStar: 16, endStar: 17 }]);
+    expect(starRangesFromIndices([15, 17])).toEqual([
+      { startStar: 16, endStar: 16 },
+      { startStar: 18, endStar: 18 },
+    ]);
+    expect(starRangesFromIndices([])).toEqual([]);
+  });
 });
