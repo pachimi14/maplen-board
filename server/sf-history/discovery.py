@@ -351,3 +351,56 @@ def find_transition(rows: list[tuple[str, str]]) -> tuple[str, str] | None:
         elif step == CHANGE_STEP and last_discovery_at is not None:
             return (last_discovery_at, price_at)
     return None
+
+
+# --- IMPL_PLAN_SH51: price-history read helpers (pure) -----------------------
+
+# The price floor the upstream dynamic-price decay bottoms out at. It is a REAL
+# price (a band nobody enhances decays continuously down to it -- plan §0.2
+# fact 3), never a missing-data marker: it is returned as a number, never
+# collapsed to null. The ONE definition -- app.py / db.py import it from here.
+PRICE_FLOOR = 1e-06
+
+# One char per band in a price-history point's `steps` string.
+STEP_CODE_DISCOVERY = "D"
+STEP_CODE_CHANGE = "C"
+STEP_CODE_MISSING = "-"
+
+# Allow-list (never an arbitrary integer: the response size / compute cost of
+# an arbitrary granularity would be unbounded -- plan §3).
+PRICE_HISTORY_GRANULARITIES = (5, 15, 60)
+PRICE_HISTORY_DEFAULT_GRANULARITY = 15
+PRICE_HISTORY_DEFAULT_DAYS = 14
+PRICE_HISTORY_MAX_DAYS = 180
+
+
+def step_code(step: str) -> str:
+    """'D' / 'C' for the two known step types. An unknown step is raised, never
+    guessed (plan §5 stop condition 3)."""
+    if step == DISCOVERY_STEP:
+        return STEP_CODE_DISCOVERY
+    if step == CHANGE_STEP:
+        return STEP_CODE_CHANGE
+    raise ValueError(f"unknown discovery step type: {step!r}")
+
+
+def _price_at_epoch_minutes(price_at: str) -> int:
+    from datetime import datetime, timezone
+
+    parsed = datetime.strptime(price_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return int(parsed.timestamp() // 60)
+
+
+def select_bucket_representatives(price_ats: list[str], granularity_minutes: int) -> list[str]:
+    """Reduce a list of REAL `price_at` timestamps to one per
+    `granularity_minutes` bucket: the NEWEST `price_at` inside each bucket
+    (same "latest row in the bucket" rule as `aggregate.py`). The returned
+    values are always members of `price_ats` -- no rounded/invented time.
+    Ascending order. Buckets are aligned to the epoch (UTC)."""
+    newest: dict[int, str] = {}
+    for price_at in price_ats:
+        bucket = _price_at_epoch_minutes(price_at) // granularity_minutes
+        current = newest.get(bucket)
+        if current is None or price_at > current:
+            newest[bucket] = price_at
+    return sorted(newest.values())

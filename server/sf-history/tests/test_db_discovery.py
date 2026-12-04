@@ -568,3 +568,152 @@ def test_max_star_by_item_matches_max_upgrade_by_item_when_no_discovery_rows_exi
     new = db.max_star_by_item(conn)
     assert new == old == {1001: 20}
     conn.close()
+
+
+# --- IMPL_PLAN_SH51: discovery_price_history_for_item / discovery_max_star ----
+
+import discovery  # noqa: E402  (kept next to the SH51 tests that use it)
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+_FMT = "%Y-%m-%dT%H:%M:%SZ"
+_T0 = datetime(2026, 11, 30, 10, 19, tzinfo=timezone.utc)
+
+
+def _seed_history(
+    conn,
+    item_id: int,
+    *,
+    ticks: int,
+    start: datetime = _T0,
+    price_for=lambda upgrade, n: 100.0 + upgrade,
+    step_for=lambda upgrade, n: "STEP_TYPE_DISCOVERY",
+) -> list[str]:
+    """Real poll shape: every 5 minutes two 1-minute rows (previousPrice at
+    T-1min, currentPrice at T), 25 bands. Returns the price_at list."""
+    price_ats: list[str] = []
+    per_band: dict[int, list[dict]] = {u: [] for u in range(25)}
+    n = 0
+    for tick in range(ticks):
+        base = start + timedelta(minutes=5 * tick)
+        for offset in (-1, 0):
+            at = (base + timedelta(minutes=offset)).strftime(_FMT)
+            end = (base + timedelta(minutes=offset + 1)).strftime(_FMT)
+            price_ats.append(at)
+            for upgrade in range(25):
+                per_band[upgrade].append(
+                    {"priceAt": at, "endAt": end, "price": price_for(upgrade, n), "step": step_for(upgrade, n)}
+                )
+            n += 1
+    for upgrade, points in per_band.items():
+        db.upsert_discovery_price_points(conn, item_id, upgrade, points, "2026-12-04T00:00:00Z")
+    return price_ats
+
+
+def test_price_history_points_per_granularity_on_a_4_day_fixture(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    _seed_history(conn, 1113306, ticks=1083)  # 2166 distinct price_at x 25 bands
+
+    counts = {
+        g: len(db.discovery_price_history_for_item(conn, 1113306, days=14, granularity_minutes=g))
+        for g in (5, 15, 60)
+    }
+    assert counts[5] >= 900
+    assert counts[15] >= 300
+    assert counts[60] >= 80
+    print(counts)
+
+
+def test_price_history_representative_is_a_real_newest_price_at(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    price_ats = _seed_history(conn, 1113306, ticks=60)
+
+    points = db.discovery_price_history_for_item(conn, 1113306, days=14, granularity_minutes=15)
+    real = set(price_ats)
+    assert points
+    for point in points:
+        assert point["priceAt"] in real  # never a rounded/invented time
+    # Newest price_at of each 15-min bucket (epoch-aligned) is the representative.
+    by_bucket: dict[int, str] = {}
+    for price_at in price_ats:
+        minutes = int(datetime.strptime(price_at, _FMT).replace(tzinfo=timezone.utc).timestamp() // 60)
+        bucket = minutes // 15
+        by_bucket[bucket] = max(by_bucket.get(bucket, ""), price_at)
+    assert [p["priceAt"] for p in points] == sorted(by_bucket.values())
+
+
+def test_price_history_never_mixes_times_across_bands(tmp_path: Path) -> None:
+    """Band 0 only has a row at t1; band 1 only at t2 (same bucket). The
+    snapshot is t2's -- it must NOT carry band 0's t1 value."""
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    t1, t2 = "2026-12-01T00:10:00Z", "2026-12-01T00:14:00Z"
+    db.upsert_discovery_price_points(
+        conn, 5, 0, [{"priceAt": t1, "endAt": t1, "price": 111.0, "step": "STEP_TYPE_DISCOVERY"}], "x"
+    )
+    db.upsert_discovery_price_points(
+        conn, 5, 1, [{"priceAt": t2, "endAt": t2, "price": 222.0, "step": "STEP_TYPE_CHANGE"}], "x"
+    )
+    points = db.discovery_price_history_for_item(conn, 5, days=14, granularity_minutes=15)
+    assert len(points) == 1
+    assert points[0]["priceAt"] == t2
+    assert points[0]["bands"] == {1: (222.0, "STEP_TYPE_CHANGE")}
+
+
+def test_price_history_keeps_the_floor_value(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    _seed_history(conn, 7, ticks=10, price_for=lambda u, n: discovery.PRICE_FLOOR if u >= 3 else 50.0)
+    points = db.discovery_price_history_for_item(conn, 7, days=14, granularity_minutes=5)
+    assert points[-1]["bands"][10][0] == 1e-06
+    assert points[-1]["bands"][0][0] == 50.0
+
+
+def test_price_history_window_is_anchored_on_the_items_newest_row(tmp_path: Path) -> None:
+    """An item whose monitoring ended long ago still returns its rows; `days`
+    cuts relative to ITS newest row, not to the wall clock."""
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    _seed_history(conn, 9, ticks=2 * 288 * 3, start=datetime(2026, 8, 15, tzinfo=timezone.utc))  # ~6 days
+    all_points = db.discovery_price_history_for_item(conn, 9, days=180, granularity_minutes=60)
+    two_days = db.discovery_price_history_for_item(conn, 9, days=2, granularity_minutes=60)
+    assert 0 < len(two_days) < len(all_points)
+    assert two_days[-1]["priceAt"] == all_points[-1]["priceAt"]
+
+
+def test_price_history_unknown_item_is_empty(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    assert db.discovery_price_history_for_item(conn, 1, days=14, granularity_minutes=15) == []
+    assert db.discovery_max_star_for_item(conn, 1) is None
+
+
+@pytest.mark.parametrize("top_band,expected", [(21, 22), (22, 23), (0, 1)])
+def test_max_star_is_data_derived(tmp_path: Path, top_band: int, expected: int) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    _seed_history(
+        conn, 3, ticks=3, price_for=lambda u, n: 500.0 if u <= top_band else discovery.PRICE_FLOOR
+    )
+    assert db.discovery_max_star_for_item(conn, 3) == expected
+
+
+def test_max_star_all_floor_is_none(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    _seed_history(conn, 3, ticks=3, price_for=lambda u, n: discovery.PRICE_FLOOR)
+    assert db.discovery_max_star_for_item(conn, 3) is None
+
+
+def test_max_star_counts_a_past_peak_that_later_decayed_to_the_floor(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    _seed_history(conn, 3, ticks=10, price_for=lambda u, n: 500.0 if (u == 20 and n < 3) else discovery.PRICE_FLOOR)
+    assert db.discovery_max_star_for_item(conn, 3) == 21
+
+
+def test_select_bucket_representatives_is_pure_and_newest() -> None:
+    ats = ["2026-12-01T00:01:00Z", "2026-12-01T00:14:00Z", "2026-12-01T00:15:00Z", "2026-12-01T00:29:00Z"]
+    assert discovery.select_bucket_representatives(ats, 15) == ["2026-12-01T00:14:00Z", "2026-12-01T00:29:00Z"]
+    assert discovery.select_bucket_representatives(ats, 5) == ats

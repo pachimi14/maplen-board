@@ -848,6 +848,78 @@ def discovery_max_upgrade_by_item(conn: sqlite3.Connection) -> dict[int, int]:
     return {row[0]: row[1] for row in cur.fetchall()}
 
 
+# --- IMPL_PLAN_SH51: DISCOVERY price-history read (read-only) ---------------
+
+
+def discovery_price_history_for_item(
+    conn: sqlite3.Connection, item_id: int, *, days: int, granularity_minutes: int
+) -> list[dict[str, Any]]:
+    """Cross-band snapshots of ``sf_discovery_price_history`` for one item,
+    oldest first: ``[{"priceAt": <one real price_at>, "bands": {item_upgrade:
+    (price, step)}}]``. READ-ONLY (SELECT only).
+
+    * Window: ``[latest price_at of this item - days, latest price_at]`` --
+      anchored on the item's own newest row (not on "now"), so an item whose
+      monitoring has ended (``is_active = 0``) still returns whatever rows
+      remain. ``{}``-equivalent ``[]`` if the item has no row at all.
+    * One snapshot per ``granularity_minutes`` bucket, represented by the
+      NEWEST real ``price_at`` inside the bucket
+      (``discovery.select_bucket_representatives``). Each snapshot only
+      contains rows of THAT one ``price_at`` -- values of different times are
+      never mixed, and no rounded time is invented.
+    * The price floor (``discovery.PRICE_FLOOR``) is returned as-is.
+    """
+    import discovery  # local import: keeps db.py's top-level imports DB-only
+    from datetime import datetime, timedelta, timezone
+
+    latest_row = conn.execute(
+        "SELECT MAX(price_at) FROM sf_discovery_price_history WHERE item_id = ?", (item_id,)
+    ).fetchone()
+    latest_at = latest_row[0] if latest_row else None
+    if latest_at is None:
+        return []
+    latest_dt = datetime.strptime(latest_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    since_iso = (latest_dt - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    price_ats = [
+        row[0]
+        for row in conn.execute(
+            "SELECT DISTINCT price_at FROM sf_discovery_price_history "
+            "WHERE item_id = ? AND price_at >= ? ORDER BY price_at",
+            (item_id, since_iso),
+        )
+    ]
+    representatives = discovery.select_bucket_representatives(price_ats, granularity_minutes)
+    wanted = set(representatives)
+
+    bands_by_price_at: dict[str, dict[int, tuple[float, str]]] = {}
+    cur = conn.execute(
+        "SELECT price_at, item_upgrade, price, step FROM sf_discovery_price_history "
+        "WHERE item_id = ? AND price_at >= ? AND item_upgrade >= 0 AND item_upgrade < ?",
+        (item_id, since_iso, discovery.UPGRADE_COUNT),
+    )
+    for price_at, item_upgrade, price, step in cur:
+        if price_at in wanted:
+            bands_by_price_at.setdefault(price_at, {})[item_upgrade] = (price, step)
+    return [{"priceAt": price_at, "bands": bands_by_price_at.get(price_at, {})} for price_at in representatives]
+
+
+def discovery_max_star_for_item(conn: sqlite3.Connection, item_id: int) -> int | None:
+    """(highest ``item_upgrade`` that EVER recorded ``price > PRICE_FLOOR``) + 1,
+    or ``None`` if no band ever rose above the floor. Data-derived (never a
+    hardcoded star count). READ-ONLY."""
+    import discovery  # local import: keeps db.py's top-level imports DB-only
+
+    row = conn.execute(
+        "SELECT MAX(item_upgrade) FROM sf_discovery_price_history "
+        "WHERE item_id = ? AND price > ? AND item_upgrade >= 0 AND item_upgrade < ?",
+        (item_id, discovery.PRICE_FLOOR, discovery.UPGRADE_COUNT),
+    ).fetchone()
+    if row is None or row[0] is None:
+        return None
+    return int(row[0]) + 1
+
+
 # --- IMPL_PLAN_SH39: sf_cube_price_history_hourly/_4h + backfill progress ---
 # The CUBE (prospective) counterpart of the SH-2/SH-3 hourly/4h/progress
 # functions above, keyed by (item_id, cube_sub_type) instead of
