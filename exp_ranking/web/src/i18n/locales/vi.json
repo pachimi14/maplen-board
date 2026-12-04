@@ -738,6 +738,11 @@
       "empty": "Hiện không có trang bị nào đang được theo dõi.",
       "inconsistentWarning": "Lần quét gần nhất phát hiện sự không khớp giữa các biến thể nghề trong nhóm này. Đang hiển thị dữ liệu xác nhận gần nhất."
     },
+    "history": {
+      "title": "Lịch sử giá",
+      "loadError": "Không thể tải lịch sử giá. Vui lòng tải lại sau ít phút.",
+      "noData": "Chưa có giá nào được ghi nhận."
+    },
     "prices": {
       "star": "Sao",
       "price": "Giá (NESO)",

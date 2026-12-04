@@ -50,7 +50,7 @@ export function isOpenPoint(row) {
  * is unaffected: this only changes which instant is *shown* at each
  * already-ordered position, never the ordering itself.
  */
-export function withChartColumns(rows) {
+export function withChartColumns(rows, { pointKind = "bucket" } = {}) {
   return rows.map((row, index) => {
     const isOpen = isOpenPoint(row);
     const nextIsOpen = isOpenPoint(rows[index + 1]);
@@ -58,7 +58,10 @@ export function withChartColumns(rows) {
       ...row,
       confirmed: isOpen ? null : row.expected,
       bridge: isOpen || nextIsOpen ? row.expected : null,
-      displayDate: bucketDisplayDate(row),
+      // IMPL_PLAN_SH51 §1-1: `pointKind: "instant"` (a point that IS one real
+      // timestamp, e.g. a DISCOVERY 5-min-poll snapshot) shows its own
+      // `date`; the default "bucket" keeps the 4h-bucket rule above verbatim.
+      displayDate: pointKind === "instant" ? row.date : bucketDisplayDate(row),
     };
   });
 }

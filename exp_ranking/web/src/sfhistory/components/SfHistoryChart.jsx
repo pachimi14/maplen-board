@@ -59,7 +59,7 @@ import {
 // band below (color: `--sfh-color-filled-band`, sfhistory.css) follows this
 // same "fixed, not theme-color-branched" rule, for the same reason -- see
 // that CSS variable's own comment.
-function ChartTooltipContent({ active, payload, average, t, language }) {
+function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket" }) {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point || point.expected == null) return null;
@@ -83,14 +83,17 @@ function ChartTooltipContent({ active, payload, average, t, language }) {
   // `asOf` result as SH-17 for a still-open point; see that function's own
   // doc comment for the full three-way rule and its future-time guard).
   const dateOptions = { locale: language };
-  const timeLabel = formatTooltipDate(bucketDisplayDate(point), dateOptions);
+  // IMPL_PLAN_SH51 §1-1: an "instant" point is one real timestamp -- shown
+  // as-is, with no 4h bucket range (the default "bucket" path is unchanged).
+  const isInstant = pointKind === "instant";
+  const timeLabel = formatTooltipDate(isInstant ? point.date : bucketDisplayDate(point), dateOptions);
   // IMPL_PLAN_SH29 §1: same instant as `timeLabel` above, read on the
   // viewer's own local clock instead -- rendered directly under it (smaller,
   // dimmer) so UTC stays the primary/authoritative reading (SH-14) while
   // the local time is always available right next to it, always explicitly
   // zone-labeled (`formatTooltipDateLocal` -> `formatTimeZoneLabel`, never
   // an unlabeled local time).
-  const localTimeLabel = formatTooltipDateLocal(bucketDisplayDate(point), dateOptions);
+  const localTimeLabel = formatTooltipDateLocal(isInstant ? point.date : bucketDisplayDate(point), dateOptions);
   // IMPL_PLAN_SH17 §4-2: replaces SH-7's static `tooltipBucketNote`/
   // `tooltipProvisional` pair with the bucket's own `HH:MM–HH:MM` range,
   // always derived from `point.date` (the bucket-start position, never
@@ -100,7 +103,7 @@ function ChartTooltipContent({ active, payload, average, t, language }) {
   // but-unaggregated bucket (also `provisional`, but no `asOf`) gets the
   // same plain range as a confirmed bucket -- it already fully elapsed, it
   // just hasn't been persisted to the 4h table yet.
-  const bucketRange = formatBucketRange(point.date);
+  const bucketRange = isInstant ? null : formatBucketRange(point.date);
   const isOpenBucket = point.asOf != null;
   return (
     <div className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm shadow-lg">
@@ -231,14 +234,14 @@ export function mergeExtraSeriesColumns(mainRows, extraRowsList) {
 // (`CubePricesRoot.jsx`) comparing multiple cube sub-types -- it is a
 // generic "overlay more lines on the same chart" capability, not
 // cube-specific.
-export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [] }) {
+export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket" }) {
   const { t, language } = useTranslation();
-  const mainData = withChartColumns(withDeltas(series));
+  const mainData = withChartColumns(withDeltas(series), { pointKind });
   const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth }) => ({
     key,
     color,
     strokeWidth: strokeWidth ?? 1.5,
-    rows: withChartColumns(withDeltas(extraSeriesRows)),
+    rows: withChartColumns(withDeltas(extraSeriesRows), { pointKind }),
   }));
   const data = mergeExtraSeriesColumns(mainData, extraRowsList);
 
@@ -296,7 +299,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
             {average != null ? (
               <ReferenceLine y={average} stroke="#fbbf24" strokeDasharray="4 4" strokeOpacity={0.7} />
             ) : null}
-            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} />} />
+            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} />} />
             <Line
               type="monotone"
               dataKey="confirmed"

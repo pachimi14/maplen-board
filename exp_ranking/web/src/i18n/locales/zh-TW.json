@@ -738,6 +738,11 @@
       "empty": "目前沒有裝備正在追蹤中。",
       "inconsistentWarning": "最近一次掃描發現此群組的職業變體之間資料不一致，正顯示最後一次確認的資料。"
     },
+    "history": {
+      "title": "價格走勢",
+      "loadError": "無法載入價格歷史，請稍後重新載入。",
+      "noData": "目前尚無已記錄的價格。"
+    },
     "prices": {
       "star": "星",
       "price": "價格 (NESO)",

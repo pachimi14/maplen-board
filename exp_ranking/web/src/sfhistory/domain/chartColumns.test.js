@@ -145,3 +145,16 @@ describe("filledBandRange (IMPL_PLAN_SH38 §1)", () => {
     expect(filledBandRange(rows, [{ upgrade: 12 }])).toBeNull();
   });
 });
+
+describe("withChartColumns pointKind (IMPL_PLAN_SH51 §1-1)", () => {
+  const rows = [{ date: "2026-01-01T00:14:00Z", expected: 1, closed: true }];
+
+  it("default (prop omitted) keeps the 4h-bucket rule: displayDate is date + 4h", () => {
+    expect(withChartColumns(rows)[0].displayDate).toBe("2026-01-01T04:14:00.000Z");
+    expect(withChartColumns(rows, { pointKind: "bucket" })[0].displayDate).toBe("2026-01-01T04:14:00.000Z");
+  });
+
+  it('"instant" shows the point\'s own date', () => {
+    expect(withChartColumns(rows, { pointKind: "instant" })[0].displayDate).toBe("2026-01-01T00:14:00Z");
+  });
+});

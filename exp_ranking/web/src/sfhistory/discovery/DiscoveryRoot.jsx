@@ -4,11 +4,15 @@ import { useTranslation } from "../../i18n/I18nContext.jsx";
 import { useDashboardStore } from "../../taskManager/storage/useDashboardStore.js";
 import { setDashboardThemeColor, setDashboardThemeDepth } from "../../taskManager/domain/dashboardModel.js";
 import { discoverySource } from "./integrations/discoverySource.js";
-import { formatTooltipDate } from "../domain/format.js";
+import { formatCompactNeso, formatExactNeso, formatFormingBandRanges, formatTimestamp, formatTooltipDate } from "../domain/format.js";
+import { buildExpectedSeries, defaultPresetForMaxStar, isValidStarRange } from "../domain/series.js";
+import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint } from "./domain/discoverySeries.js";
 import { isObservationStale } from "./domain/bands.js";
 import { resolveCarriedSelection } from "../domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "../selectionStore.js";
 import SfHistoryTabs from "../SfHistoryTabs.jsx";
+import SfHistoryChart from "../components/SfHistoryChart.jsx";
+import StarRangeSelector from "../components/StarRangeSelector.jsx";
 import DiscoveryCubeTable from "./components/DiscoveryCubeTable.jsx";
 import DiscoveryEquipmentSelector from "./components/DiscoveryEquipmentSelector.jsx";
 import DiscoveryPriceTable from "./components/DiscoveryPriceTable.jsx";
@@ -44,6 +48,10 @@ export default function DiscoveryRoot() {
   const [selectedItemId, setSelectedItemId] = useState(null);
   const [selectedAlias, setSelectedAlias] = useState(null); // { itemId, itemName } -- the exact row picked (may be an alias)
   const [pricesState, setPricesState] = useState({ status: "idle", itemName: null, upgradeCount: 25, observedAt: null, bands: [], cubes: [] });
+  // IMPL_PLAN_SH51: the 5-min-poll price history (server defaults for
+  // granularity/days -- this page never picks them).
+  const [historyState, setHistoryState] = useState({ status: "idle", points: [], maxStar: null });
+  const [range, setRange] = useState(null); // { startStar, targetStar }
   const [recentState, setRecentState] = useState({ status: "loading", days: null, items: [] });
 
   useEffect(() => {
@@ -112,6 +120,48 @@ export default function DiscoveryRoot() {
       cancelled = true;
     };
   }, [selectedItemId]);
+
+  useEffect(() => {
+    if (selectedItemId == null) return;
+    let cancelled = false;
+    setHistoryState({ status: "loading", points: [], maxStar: null });
+    discoverySource.loadPriceHistory(selectedItemId).then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        setHistoryState({ status: "error", points: [], maxStar: null });
+        return;
+      }
+      setHistoryState({ status: "ready", points: result.points, maxStar: result.maxStar });
+      // design §7.1: never open on a range beyond the data-derived maxStar.
+      setRange((prev) =>
+        prev && result.maxStar != null && isValidStarRange(prev.startStar, prev.targetStar, result.maxStar)
+          ? prev
+          : result.maxStar != null
+            ? defaultPresetForMaxStar(result.maxStar)
+            : null,
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedItemId]);
+
+  const historySeries = useMemo(
+    () => (range && historyState.status === "ready" ? buildExpectedSeries(historyState.points, range.startStar, range.targetStar) : []),
+    [historyState, range],
+  );
+  const historyCurrentExpected = useMemo(
+    () => (range && historyState.status === "ready" ? currentExpectedFromPoints(historyState.points, range.startStar, range.targetStar) : null),
+    [historyState, range],
+  );
+  const historyFormingNote = useMemo(() => {
+    const ranges = formatFormingBandRanges(formingRangesFromSteps(latestPoint(historyState.points)?.steps), (startStar, endStar) =>
+      startStar === endStar
+        ? t("sfhistory.formingBands.rangeSingle", { star: startStar })
+        : t("sfhistory.formingBands.range", { start: startStar, end: endStar }),
+    );
+    return ranges.length ? t("sfhistory.formingBands.note", { ranges: ranges.join(" / ") }) : null;
+  }, [historyState.points, t]);
 
   const selectedItem = useMemo(
     () => equipmentState.items.find((item) => item.itemId === selectedItemId) ?? null,
@@ -186,6 +236,49 @@ export default function DiscoveryRoot() {
                 </>
               )}
             </div>
+
+            {/* IMPL_PLAN_SH51: expected cost + its history, from the 5-min
+                poll. Computed by the existing buildExpectedSeries/
+                computeCurrentExpected (no second implementation). */}
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold text-slate-100">{t("sfhistoryDiscovery.history.title")}</h2>
+              {historyState.status === "error" ? (
+                <p className="text-sm text-amber-400">{t("sfhistoryDiscovery.history.loadError")}</p>
+              ) : historyState.status !== "ready" ? (
+                <p className="text-sm text-slate-500">{t("sfhistoryDiscovery.loading")}</p>
+              ) : historyState.maxStar == null || !range || historyState.points.length === 0 ? (
+                <p className="text-sm text-slate-400">{t("sfhistoryDiscovery.history.noData")}</p>
+              ) : (
+                <>
+                  <StarRangeSelector
+                    maxStar={historyState.maxStar}
+                    startStar={range.startStar}
+                    targetStar={range.targetStar}
+                    onChange={setRange}
+                  />
+                  {historyFormingNote != null ? <p className="text-sm text-slate-400">{historyFormingNote}</p> : null}
+                  <div className="sfh-summary-card">
+                    <div className="sfh-summary-label">{t("sfhistory.summary.current")}</div>
+                    <div
+                      className="sfh-summary-value"
+                      title={historyCurrentExpected != null ? formatExactNeso(historyCurrentExpected) : undefined}
+                    >
+                      {historyCurrentExpected != null ? formatCompactNeso(historyCurrentExpected) : "--"}
+                    </div>
+                    {historyCurrentExpected != null ? (
+                      <div className="sfh-summary-stamp">
+                        {t("sfhistory.summary.currentAsOf", {
+                          timestamp: formatTimestamp(latestPoint(historyState.points).date, { locale: language }),
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="sfh-summary-card">
+                    <SfHistoryChart series={historySeries} pointKind="instant" />
+                  </div>
+                </>
+              )}
+            </section>
           </>
         )}
 

@@ -738,6 +738,11 @@
       "empty": "No hay equipo en seguimiento actualmente.",
       "inconsistentWarning": "El último escaneo encontró una discrepancia entre las variantes de clase de este grupo. Mostrando los últimos datos confirmados."
     },
+    "history": {
+      "title": "Historial de precios",
+      "loadError": "No se pudo cargar el historial de precios. Vuelve a cargar en un momento.",
+      "noData": "Aún no hay precios registrados."
+    },
     "prices": {
       "star": "Estrella",
       "price": "Precio (NESO)",

@@ -738,6 +738,11 @@
       "empty": "No equipment is currently being tracked.",
       "inconsistentWarning": "The latest scan found a mismatch between this group's job variants. Showing the last confirmed data."
     },
+    "history": {
+      "title": "Price history",
+      "loadError": "Could not load the price history. Please reload in a moment.",
+      "noData": "No recorded prices yet."
+    },
     "prices": {
       "star": "Star",
       "price": "Price (NESO)",
