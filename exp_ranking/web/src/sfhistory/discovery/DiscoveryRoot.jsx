@@ -44,13 +44,13 @@ const PROJECTION_COLOR = "#fbbf24";
 /** The "if nobody enhances" curve for one section: the main series with
  * blank future rows appended (so the chart has x positions for them) plus
  * the dashed overlay. `null` when there is nothing to draw. NOT a forecast. */
-function buildProjection(measuredSeries, lastDate, current, granularityMinutes) {
+function buildProjection(measuredSeries, lastDate, current, granularityMinutes, tooltipLabel) {
   const stepMinutes = Number.isInteger(granularityMinutes) && granularityMinutes > 0 ? granularityMinutes : PROJECTION_DEFAULT_STEP_MINUTES;
   const rows = buildProjectionRows(lastDate, current, { stepMinutes, horizonMinutes: PROJECTION_HORIZON_MINUTES });
   if (rows.length < 2) return null;
   return {
     series: [...measuredSeries, ...buildFutureBlanks(rows)],
-    extraSeries: [{ key: "projection", series: rows, color: PROJECTION_COLOR, strokeWidth: 1.5 }],
+    extraSeries: [{ key: "projection", series: rows, color: PROJECTION_COLOR, strokeWidth: 1.5, tooltipLabel }],
     table: projectionTable(lastDate, current, PROJECTION_HOURS),
   };
 }
@@ -59,7 +59,7 @@ function buildProjection(measuredSeries, lastDate, current, granularityMinutes) 
  * at the day's base pace (decayProjection.js#formedDayBase); the line then
  * stops at the next 00:00 UTC re-set. Only `missing` data draws nothing. Every price goes through the existing expected-cost
  * functions -- no expected-cost math lives here. `null` = show nothing. */
-function buildSfProjection({ points, range, measuredSeries, granularityMinutes, formatRanges }) {
+function buildSfProjection({ points, range, measuredSeries, granularityMinutes, formatRanges, tooltipLabel }) {
   const last = latestPoint(points);
   if (!last || !range) return null;
   const { startStar, targetStar } = range;
@@ -81,7 +81,7 @@ function buildSfProjection({ points, range, measuredSeries, granularityMinutes, 
   }));
   return {
     series: [...measuredSeries, ...buildFutureBlanks(rows)],
-    extraSeries: [{ key: "projection", series: rows, color: PROJECTION_COLOR, strokeWidth: 1.5 }],
+    extraSeries: [{ key: "projection", series: rows, color: PROJECTION_COLOR, strokeWidth: 1.5, tooltipLabel }],
     table: {
       rows: tableRows,
       floorAt: formed ? null : projectionTable(last.date, rows[0].expected, []).floorAt,
@@ -347,6 +347,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
             range,
             measuredSeries: historySeries,
             granularityMinutes: historyState.granularityMinutes,
+            tooltipLabel: t("sfhistoryDiscovery.projection.title"),
             formatRanges: (indices) =>
               formatFormingBandRanges(starRangesFromIndices(indices), (startStar, endStar) =>
                 startStar === endStar
@@ -372,8 +373,8 @@ export default function DiscoveryRoot({ showExpected = false }) {
   const cubeProjection = useMemo(() => {
     const last = latestPoint(cubeHistoryState.points);
     const current = cubeProjectable && last ? last.cubes?.[selectedCubeIndex] ?? null : null;
-    return current != null ? buildProjection(cubeSeries, last.date, current, cubeHistoryState.granularityMinutes) : null;
-  }, [cubeProjectable, cubeHistoryState, cubeSeries, selectedCubeIndex]);
+    return current != null ? buildProjection(cubeSeries, last.date, current, cubeHistoryState.granularityMinutes, t("sfhistoryDiscovery.projection.title")) : null;
+  }, [cubeProjectable, cubeHistoryState, cubeSeries, selectedCubeIndex, t]);
 
   const selectedItem = useMemo(
     () => equipmentState.items.find((item) => item.itemId === selectedItemId) ?? null,

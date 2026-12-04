@@ -59,10 +59,57 @@ import {
 // band below (color: `--sfh-color-filled-band`, sfhistory.css) follows this
 // same "fixed, not theme-color-branched" rule, for the same reason -- see
 // that CSS variable's own comment.
-function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket" }) {
+/**
+ * IMPL_PLAN_SH56: which extra series (if any) explains a row whose main
+ * `expected` is null. `extraTooltips` = `[{ key, label, color }]` -- ONLY the
+ * extra series that passed `tooltipLabel`, in `extraSeries` order. Returns
+ * `{ label, color, expected, delta }` for the first one that has a value on
+ * this row (columns `expected_<key>` / `delta_<key>` from
+ * `mergeExtraSeriesColumns`), else `null`. A row with a main value always
+ * gives `null` (the main series wins). Pure; no JSX.
+ */
+export function extraTooltipPoint(row, extraTooltips) {
+  if (!row || row.expected != null || !Array.isArray(extraTooltips)) return null;
+  for (const { key, label, color } of extraTooltips) {
+    const expected = row[`expected_${key}`];
+    if (expected != null) return { label, color, expected, delta: row[`delta_${key}`] ?? null };
+  }
+  return null;
+}
+
+function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket", extraTooltips = [] }) {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
-  if (!point || point.expected == null) return null;
+  if (!point) return null;
+  // IMPL_PLAN_SH56: a row whose MAIN value is null (e.g. a future point on the
+  // "if nobody enhances" dashed line) can still be explained by an extra
+  // series that asked for it via `tooltipLabel`.
+  const extra = point.expected == null ? extraTooltipPoint(point, extraTooltips) : null;
+  if (extra) {
+    const when = pointKind === "instant" ? point.date : bucketDisplayDate(point);
+    const extraTime = formatTooltipDate(when, { locale: language });
+    const extraLocalTime = formatTooltipDateLocal(when, { locale: language });
+    return (
+      <div className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm shadow-lg">
+        {extraTime != null ? (
+          <div className="text-slate-400">
+            <div>{extraTime}</div>
+            {extraLocalTime ? <div className="text-[11px] text-slate-500">{extraLocalTime}</div> : null}
+          </div>
+        ) : null}
+        <div className="mt-0.5 text-xs text-slate-300">{extra.label}</div>
+        <div className="font-bold tabular-nums" style={{ color: extra.color }}>
+          {formatExactNeso(extra.expected)}
+        </div>
+        {extra.delta != null ? (
+          <div className={`mt-1 tabular-nums ${extra.delta >= 0 ? "sfh-delta-up" : "sfh-delta-down"}`}>
+            {t("sfhistory.chart.tooltipDeltaFromPrev", { delta: formatSignedCompactNeso(extra.delta) })}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+  if (point.expected == null) return null;
   const diffFromAverage = average != null ? point.expected - average : null;
   // IMPL_PLAN_SH17 §4-1 (revises IMPL_PLAN_SH16's own §1/§4 fix, per the
   // 2026-08-05 user decision): `point.asOf` is only ever present on the
@@ -198,12 +245,18 @@ function ProvisionalDot({ cx, cy, payload, color = "#22d3ee" }) {
 export function mergeExtraSeriesColumns(mainRows, extraRowsList) {
   if (!extraRowsList.length) return mainRows;
   const byDate = new Map(mainRows.map((row) => [row.date, { ...row }]));
-  for (const { key, rows } of extraRowsList) {
+  for (const { key, rows, tooltipLabel } of extraRowsList) {
     for (const row of rows) {
       const target = byDate.get(row.date);
       if (!target) continue;
       target[`confirmed_${key}`] = row.confirmed;
       target[`bridge_${key}`] = row.bridge;
+      // IMPL_PLAN_SH56: only a series that asked for a tooltip gets the
+      // extra value/delta columns -- every other caller's rows are unchanged.
+      if (tooltipLabel != null) {
+        target[`expected_${key}`] = row.expected;
+        target[`delta_${key}`] = row.delta;
+      }
     }
   }
   return Array.from(byDate.values());
@@ -237,12 +290,16 @@ export function mergeExtraSeriesColumns(mainRows, extraRowsList) {
 export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket" }) {
   const { t, language } = useTranslation();
   const mainData = withChartColumns(withDeltas(series), { pointKind });
-  const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth }) => ({
+  const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth, tooltipLabel }) => ({
     key,
     color,
     strokeWidth: strokeWidth ?? 1.5,
     rows: withChartColumns(withDeltas(extraSeriesRows), { pointKind }),
+    ...(tooltipLabel != null ? { tooltipLabel } : {}),
   }));
+  const extraTooltips = extraRowsList
+    .filter((entry) => entry.tooltipLabel != null)
+    .map(({ key, tooltipLabel, color }) => ({ key, label: tooltipLabel, color }));
   const data = mergeExtraSeriesColumns(mainData, extraRowsList);
 
   if (!data.length) {
@@ -299,7 +356,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
             {average != null ? (
               <ReferenceLine y={average} stroke="#fbbf24" strokeDasharray="4 4" strokeOpacity={0.7} />
             ) : null}
-            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} />} />
+            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} />} />
             <Line
               type="monotone"
               dataKey="confirmed"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeExtraSeriesColumns } from "./SfHistoryChart.jsx";
+import { extraTooltipPoint, mergeExtraSeriesColumns } from "./SfHistoryChart.jsx";
 
 // IMPL_PLAN_SH44 §2-2/(j): unit coverage for the one new piece of logic
 // this plan adds to the shared chart component -- everything else
@@ -71,5 +71,58 @@ describe("mergeExtraSeriesColumns", () => {
   it("preserves mainRows' own chronological order", () => {
     const merged = mergeExtraSeriesColumns(mainRows, [{ key: "BLACK", rows: [] }]);
     expect(merged.map((row) => row.date)).toEqual(mainRows.map((row) => row.date));
+  });
+});
+
+// IMPL_PLAN_SH56: tooltip for a dashed "no-enhancement" extra series.
+describe("tooltip columns for a series with tooltipLabel (SH-56)", () => {
+  const main = [
+    { date: "2026-12-04T00:00:00Z", expected: 500, confirmed: 500, bridge: null },
+    { date: "2026-12-04T00:15:00Z", expected: null, confirmed: null, bridge: null },
+  ];
+  const extraRows = [
+    { date: "2026-12-04T00:00:00Z", expected: 500, delta: null, confirmed: null, bridge: 500 },
+    { date: "2026-12-04T00:15:00Z", expected: 1000, delta: -10, confirmed: null, bridge: 1000 },
+  ];
+  const tips = [{ key: "projection", label: "L", color: "#fbbf24" }];
+
+  it("merge adds expected_/delta_ columns only for a series with tooltipLabel", () => {
+    const withLabel = mergeExtraSeriesColumns(main, [{ key: "projection", rows: extraRows, tooltipLabel: "L" }]);
+    expect(withLabel[1].expected_projection).toBe(1000);
+    expect(withLabel[1].delta_projection).toBe(-10);
+    const without = mergeExtraSeriesColumns(main, [{ key: "projection", rows: extraRows }]);
+    expect("expected_projection" in without[1]).toBe(false);
+    expect("delta_projection" in without[1]).toBe(false);
+  });
+
+  it("(1) main null + labelled series value 1000, delta -10 -> that point", () => {
+    const rows = mergeExtraSeriesColumns(main, [{ key: "projection", rows: extraRows, tooltipLabel: "L" }]);
+    expect(extraTooltipPoint(rows[1], tips)).toEqual({ label: "L", color: "#fbbf24", expected: 1000, delta: -10 });
+  });
+  it("(2) main non-null -> null (main wins)", () => {
+    const rows = mergeExtraSeriesColumns(main, [{ key: "projection", rows: extraRows, tooltipLabel: "L" }]);
+    expect(extraTooltipPoint(rows[0], tips)).toBeNull();
+  });
+  it("(3) no tooltipLabel -> no tips entry and null", () => {
+    const rows = mergeExtraSeriesColumns(main, [{ key: "projection", rows: extraRows }]);
+    expect(extraTooltipPoint(rows[1], [])).toBeNull();
+  });
+  it("(4) main and extra both null -> null", () => {
+    const rows = mergeExtraSeriesColumns(main, [
+      { key: "projection", rows: [extraRows[0], { ...extraRows[1], expected: null, delta: null }], tooltipLabel: "L" },
+    ]);
+    expect(extraTooltipPoint(rows[1], tips)).toBeNull();
+  });
+  it("(5) two labelled series with values -> the first in extraSeries order", () => {
+    const rows = mergeExtraSeriesColumns(main, [
+      { key: "a", rows: extraRows, tooltipLabel: "A" },
+      { key: "b", rows: extraRows.map((r) => ({ ...r, expected: r.expected == null ? null : 7 })), tooltipLabel: "B" },
+    ]);
+    const point = extraTooltipPoint(rows[1], [
+      { key: "a", label: "A", color: "red" },
+      { key: "b", label: "B", color: "blue" },
+    ]);
+    expect(point.label).toBe("A");
+    expect(point.expected).toBe(1000);
   });
 });
