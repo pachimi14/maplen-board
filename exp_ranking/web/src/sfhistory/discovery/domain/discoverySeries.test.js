@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildExpectedSeries } from "../../domain/series.js";
 import { expectedStarforceCostExact } from "../../starforce.js";
-import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint } from "./discoverySeries.js";
+import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint, shouldLoadPriceHistory } from "./discoverySeries.js";
 
 const FLOOR = 1e-6;
 
@@ -39,6 +39,13 @@ describe("discoverySeries (IMPL_PLAN_SH51)", () => {
   it("the floor is a real price: a floor value is used, not treated as missing", () => {
     const onlyFloor = [{ date: "x", prices: Array.from({ length: 25 }, () => FLOOR), steps: "" }];
     expect(currentExpectedFromPoints(onlyFloor, 0, 17)).not.toBeNull();
+  });
+
+  it("price-history is fetched only on the expected route with a selected item", () => {
+    expect(shouldLoadPriceHistory(false, 1113306)).toBe(false);
+    expect(shouldLoadPriceHistory(undefined, 1113306)).toBe(false);
+    expect(shouldLoadPriceHistory(true, null)).toBe(false);
+    expect(shouldLoadPriceHistory(true, 1113306)).toBe(true);
   });
 
   it("latestPoint returns the last point or null", () => {

@@ -8,6 +8,14 @@ import { computeCurrentExpected } from "../../domain/series.js";
 
 const STEP_FORMING = "D";
 
+/** IMPL_PLAN_SH51 §11: the price-history request is made ONLY on the
+ * dedicated expected-cost route (`#/starforce/discovery/expected`) with a
+ * selected item -- on `#/starforce/discovery` there is no fetch at all
+ * (not merely a hidden section). */
+export function shouldLoadPriceHistory(showExpected, selectedItemId) {
+  return showExpected === true && selectedItemId != null;
+}
+
 /** The newest point of the payload (`points` is oldest-first), or `null`. */
 export function latestPoint(points) {
   return Array.isArray(points) && points.length ? points[points.length - 1] : null;

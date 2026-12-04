@@ -83,7 +83,7 @@ const PAGE_SIZE = 20;
 // set -- plan §2: "Task Manager 系は対象外"; raffle's own ranking-first
 // search reuses this same fetch via `rankingCharacters`/`rankingLoading`
 // props from App.jsx (see that file's own S1 comment).
-const RANKING_SKIP_ROUTES = new Set(["starforce", "starforceDiscovery", "starforceCubePrices"]);
+const RANKING_SKIP_ROUTES = new Set(["starforce", "starforceDiscovery", "starforceDiscoveryExpected", "starforceCubePrices"]);
 
 export function shouldLoadRankingData(routeName) {
   return !RANKING_SKIP_ROUTES.has(routeName);

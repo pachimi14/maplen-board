@@ -71,7 +71,7 @@ function AppShell() {
   // same dashboard theme source as `#/starforce`/`#/starforce/discovery`,
   // for the same reason -- added to the SAME condition.
   const usesDashboardTheme =
-    isTaskManagerRoute || route.name === "starforce" || route.name === "starforceDiscovery" || route.name === "starforceCubePrices";
+    isTaskManagerRoute || route.name === "starforce" || route.name === "starforceDiscovery" || route.name === "starforceDiscoveryExpected" || route.name === "starforceCubePrices";
   const activeTheme = usesDashboardTheme
     ? { themeColor: dashboardStore.state.themeColor || "green", themeDepth: dashboardStore.state.themeDepth || "deep" }
     : isRaffleRoute
@@ -107,6 +107,12 @@ function AppShell() {
   // ルも変えない" -- the `starforce` branch right below is untouched.
   if (route.name === "starforceDiscovery") {
     return <DiscoveryRoot />;
+  }
+
+  // IMPL_PLAN_SH51 §11: same page + the expected-cost section, reachable
+  // only by typing the URL (no link points here).
+  if (route.name === "starforceDiscoveryExpected") {
+    return <DiscoveryRoot showExpected />;
   }
 
   // IMPL_PLAN_SH41 §2: `#/starforce/cube-prices` -- new route, own root

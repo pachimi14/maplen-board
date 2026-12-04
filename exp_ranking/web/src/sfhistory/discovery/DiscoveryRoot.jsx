@@ -6,7 +6,7 @@ import { setDashboardThemeColor, setDashboardThemeDepth } from "../../taskManage
 import { discoverySource } from "./integrations/discoverySource.js";
 import { formatCompactNeso, formatExactNeso, formatFormingBandRanges, formatTimestamp, formatTooltipDate } from "../domain/format.js";
 import { buildExpectedSeries, defaultPresetForMaxStar, isValidStarRange } from "../domain/series.js";
-import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint } from "./domain/discoverySeries.js";
+import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint, shouldLoadPriceHistory } from "./domain/discoverySeries.js";
 import { isObservationStale } from "./domain/bands.js";
 import { resolveCarriedSelection } from "../domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "../selectionStore.js";
@@ -32,7 +32,7 @@ import "../sfhistory.css";
  * into (App.jsx's `usesDashboardTheme` -- see that file's own comment) so
  * this new route does not need a third theme source invented for it.
  */
-export default function DiscoveryRoot() {
+export default function DiscoveryRoot({ showExpected = false }) {
   const { t, language } = useTranslation();
 
   const dashboardStore = useDashboardStore();
@@ -122,11 +122,19 @@ export default function DiscoveryRoot() {
   }, [selectedItemId]);
 
   useEffect(() => {
-    if (selectedItemId == null) return;
+    // IMPL_PLAN_SH51 §11: no fetch at all unless this is the expected-cost
+    // route (not merely hidden after fetching).
+    if (!shouldLoadPriceHistory(showExpected, selectedItemId)) return;
     let cancelled = false;
     setHistoryState({ status: "loading", points: [], maxStar: null });
     discoverySource.loadPriceHistory(selectedItemId).then((result) => {
       if (cancelled) return;
+      if (!result.ok && result.code === "notFound") {
+        // not currently monitored -> nothing to draw (same "no data" copy)
+        setHistoryState({ status: "ready", points: [], maxStar: null });
+        setRange(null);
+        return;
+      }
       if (!result.ok) {
         setHistoryState({ status: "error", points: [], maxStar: null });
         return;
@@ -144,7 +152,7 @@ export default function DiscoveryRoot() {
     return () => {
       cancelled = true;
     };
-  }, [selectedItemId]);
+  }, [showExpected, selectedItemId]);
 
   const historySeries = useMemo(
     () => (range && historyState.status === "ready" ? buildExpectedSeries(historyState.points, range.startStar, range.targetStar) : []),
@@ -240,6 +248,7 @@ export default function DiscoveryRoot() {
             {/* IMPL_PLAN_SH51: expected cost + its history, from the 5-min
                 poll. Computed by the existing buildExpectedSeries/
                 computeCurrentExpected (no second implementation). */}
+            {showExpected ? (
             <section className="space-y-3">
               <h2 className="text-lg font-semibold text-slate-100">{t("sfhistoryDiscovery.history.title")}</h2>
               {historyState.status === "error" ? (
@@ -279,6 +288,7 @@ export default function DiscoveryRoot() {
                 </>
               )}
             </section>
+            ) : null}
           </>
         )}
 
