@@ -67,6 +67,9 @@ function buildSfProjection({ points, range, measuredSeries, granularityMinutes, 
   const cls = classifyProjection(points, requiredPriceStars(startStar, targetStar));
   if (cls.mode === "missing") return null;
   if (cls.mode === "unverified") return { unavailable: true, ranges: formatRanges(cls.unverified) };
+  // Re-set only a short while ago: too little of the day to verify the rule
+  // (an early enhancement would otherwise slip through) -> no line yet.
+  if (cls.mode === "pending") return { unavailable: true, pending: true, ranges: formatRanges(cls.pending) };
   const formed = cls.mode === "formed";
   const untilIso = formed ? nextUtcMidnight(last.date) : undefined;
   if (formed && untilIso == null) return null;
@@ -498,6 +501,11 @@ export default function DiscoveryRoot({ showExpected = false }) {
                   <ProjectionBlock
                     projection={historyProjectionDrawn ? historyProjection : null}
                     available={!historyProjection?.unavailable}
+                    unavailableKey={
+                      historyProjection?.pending
+                        ? "sfhistoryDiscovery.projection.pending"
+                        : "sfhistoryDiscovery.projection.unavailable"
+                    }
                     unavailableVars={{ ranges: historyProjection?.ranges }}
                   />
                 </>

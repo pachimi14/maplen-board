@@ -105,6 +105,16 @@ export const FORMED_DROP_PER_HOUR = 0.0125;
  * "unverified" and no line is drawn for ranges depending on it. */
 export const FORMED_RULE_TOLERANCE = 0.001;
 
+/** Minimum minutes between the day's first point and the latest point before
+ * a formed price counts as verified. With a single point (or a short span)
+ * the day open is back-computed from the very point being checked, so the
+ * rule check passes trivially -- and after an enhancement the price keeps
+ * its ORIGINAL absolute slope, so a jump of factor J right after the re-set
+ * stays within FORMED_RULE_TOLERANCE until the span reaches 60 min:
+ * 0.0125 * (J - 1) / J * 1h >= 0.001 detects J >= ~1.087 (observed jumps:
+ * x1.151 and x1.387). Shorter spans are "pending", never drawn. */
+export const FORMED_RULE_MIN_SPAN_MINUTES = 60;
+
 const MS_PER_HOUR = 3600000;
 
 function utcDayStartMs(isoDate) {
@@ -153,14 +163,28 @@ export function formedDayOpen(points, index) {
   return open;
 }
 
+/** Minutes from the first point of the latest point's UTC day to the latest
+ * point; `0` for no usable data. */
+export function formedDaySpanMinutes(points) {
+  if (!Array.isArray(points) || points.length === 0) return 0;
+  const last = points[points.length - 1];
+  const dayStart = utcDayStartMs(last?.date);
+  if (dayStart == null) return 0;
+  const first = points.find((point) => utcDayStartMs(point?.date) === dayStart);
+  return first ? (Date.parse(last.date) - Date.parse(first.date)) / 60000 : 0;
+}
+
 /** Classifies the bands (`indices`, e.g. `requiredPriceStars(...)`) a range
  * depends on, from the latest point's `steps`:
  *  - "missing": an index out of range / not `D` or `C` / price null (wins)
  *  - "unverified": some `C` fails `formedDayOpen`
- *  - "formed": has `C`, all verified (`opens[index]` = day open)
+ *  - "pending": every `C` passes but the day's data spans less than
+ *    FORMED_RULE_MIN_SPAN_MINUTES (cannot be verified yet; not drawn)
+ *  - "formed": has `C`, all verified and spanning >= 60 min (`opens[index]` = day open)
  *  - "forming": all `D` */
 export function classifyProjection(points, indices) {
-  const result = { mode: "missing", formed: [], unverified: [], opens: {} };
+  const result = { mode: "missing", formed: [], unverified: [], pending: [], opens: {} };
+  const spanOk = formedDaySpanMinutes(points) >= FORMED_RULE_MIN_SPAN_MINUTES;
   const last = Array.isArray(points) && points.length ? points[points.length - 1] : null;
   if (!last || typeof last.steps !== "string" || !Array.isArray(last.prices) || !Array.isArray(indices) || indices.length === 0) return result;
   const sorted = [...indices].sort((a, b) => a - b);
@@ -174,13 +198,14 @@ export function classifyProjection(points, indices) {
     if (step === "C") {
       const open = formedDayOpen(points, index);
       if (open == null) result.unverified.push(index);
+      else if (!spanOk) result.pending.push(index);
       else {
         result.formed.push(index);
         result.opens[index] = open;
       }
     }
   }
-  result.mode = missing ? "missing" : result.unverified.length ? "unverified" : result.formed.length ? "formed" : "forming";
+  result.mode = missing ? "missing" : result.unverified.length ? "unverified" : result.pending.length ? "pending" : result.formed.length ? "formed" : "forming";
   return result;
 }
 

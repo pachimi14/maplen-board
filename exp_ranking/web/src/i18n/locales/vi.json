@@ -754,6 +754,7 @@
       "note": "Giảm 1% mỗi phút (chu kỳ bán rã khoảng 69 phút). Nếu có ai cường hóa, giá sẽ tăng lên, nên giá thực tế có thể cao hơn đường này. Giá càng nhỏ thì thực tế càng giảm nhanh hơn mức này.",
       "unavailable": "Giá đã hình thành ({{ranges}}) không giảm với tốc độ đều kể từ lần đặt lại gần nhất, nên không hiển thị đường giảm (ví dụ xảy ra sau khi có người cường hóa).",
       "unavailableCube": "Khoảng này có giá đã hình thành xong nên không hiển thị đường giảm (chỉ hiển thị với khoảng mà mọi giá đều đang hình thành).",
+      "pending": "Giá đã hình thành ({{ranges}}) vừa được đặt lại cách đây không lâu. Đường giảm sẽ chưa hiển thị cho đến khi quan sát được khoảng một giờ giá giảm.",
       "noteFormed": "Giá còn đang hình thành giảm 1% mỗi phút; giá đã hình thành ({{ranges}}) giảm mỗi giờ 1,25% giá trị lúc đầu ngày. Nếu có ai cường hóa, giá sẽ tăng lên, nên giá thực tế có thể cao hơn đường này. Giá đã hình thành được đặt lại vào {{timestamp}}, nên đường dừng ở đó.",
       "beforeReset": "Ngay trước khi đặt lại",
       "after": "Sau {{hours}} giờ",

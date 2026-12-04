@@ -5,6 +5,7 @@ import {
   DECAY_PER_MINUTE,
   PRICE_FLOOR,
   FORMED_DROP_PER_HOUR,
+  FORMED_RULE_MIN_SPAN_MINUTES,
   FORMED_RULE_TOLERANCE,
   buildFutureBlanks,
   buildProjectedPoints,
@@ -275,5 +276,55 @@ describe("starRangesFromIndices (acceptance 9)", () => {
       { startStar: 18, endStar: 18 },
     ]);
     expect(starRangesFromIndices([])).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SH-54 review fix: a day with too little data cannot be verified ("pending").
+// Hand-written series (not the implementation's formula).
+function dayPoints(minutes, priceAt, steps = "C") {
+  return minutes.map((m) => ({
+    date: `2026-12-04T${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}:00Z`,
+    prices: [priceAt(m)],
+    steps,
+  }));
+}
+// no enhancement: 1,200,000 at 00:00, -15,000 per hour
+const plainAt = (m) => 1200000 - 15000 * (m / 60);
+// enhanced x1.151 at 00:05: 1,381,200 * (1 - 0.0125 * 5/60) = 1,379,761.25 then -15,000/h (original absolute slope)
+const jumpedAt = (m) => 1379761.25 - 15000 * ((m - 5) / 60);
+
+describe("pending: day span shorter than FORMED_RULE_MIN_SPAN_MINUTES (SH-54 review, acceptance 1-4)", () => {
+  it("constant is 60", () => {
+    expect(FORMED_RULE_MIN_SPAN_MINUTES).toBe(60);
+  });
+  it("early enhancement (x1.151 at 00:05) is pending until 60 min of data, then unverified", () => {
+    expect(classifyProjection(dayPoints([14], jumpedAt), [0]).mode).toBe("pending");
+    expect(classifyProjection(dayPoints([14, 29], jumpedAt), [0]).mode).toBe("pending");
+    expect(classifyProjection(dayPoints([14, 29, 44], jumpedAt), [0]).mode).toBe("pending");
+    const four = classifyProjection(dayPoints([14, 29, 44, 59], jumpedAt), [0]);
+    expect(four.mode).toBe("unverified");
+    expect(four.unverified).toEqual([0]);
+  });
+  it("a plain (un-enhanced) day: 45 min span pending, 60 min span formed with open 1,200,000", () => {
+    const shortSpan = classifyProjection(dayPoints([14, 29, 44, 59], plainAt), [0]);
+    expect(shortSpan.mode).toBe("pending");
+    expect(shortSpan.pending).toEqual([0]);
+    const enough = classifyProjection(dayPoints([14, 29, 44, 59, 74], plainAt), [0]);
+    expect(enough.mode).toBe("formed");
+    expect(Math.abs(enough.opens[0] - 1200000) / 1200000).toBeLessThan(1e-5);
+  });
+  it("unverified wins over pending in one range; missing wins over both", () => {
+    // index 0 fails the rule, index 1 is fine but the span is short
+    const pts = dayPoints([14, 29, 44, 59], plainAt).map((p, k) => ({
+      ...p,
+      prices: [k === 3 ? p.prices[0] * 1.01 : p.prices[0], plainAt([14, 29, 44, 59][k])],
+      steps: "CC",
+    }));
+    const both = classifyProjection(pts, [0, 1]);
+    expect(both.mode).toBe("unverified");
+    expect(both.unverified).toEqual([0]);
+    const withDash = pts.map((p) => ({ ...p, prices: [...p.prices, null], steps: "CC-" }));
+    expect(classifyProjection(withDash, [0, 1, 2]).mode).toBe("missing");
   });
 });
