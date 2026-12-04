@@ -88,7 +88,7 @@
   結果の辞書に `referencePolled` / `referenceFailed` を足す。
 - `app.py`: `GET /sf-history/discovery/reference-price-history?itemId=<新規装備の代表ID>&granularityMinutes=<5|15|60、既定15>`。
   - 応答: `{itemId, reference: {itemId, itemName} | null, granularityMinutes, points: [{date, prices[], steps}]}`。
-    `points` の形と間引き方は `/discovery/price-history` と同じ。期間は**直近48時間**固定。
+    `points` の形と間引き方は `/discovery/price-history` と同じ。期間は**直近24時間**固定(【変更 2026-12-04】当初 48 時間。web が使うのは同じ UTC 日の点だけで、実測 gzip が 32,584 B と基準10を超えたため、統括の裁定で 24 時間に縮めた)。
   - 監視グループにあって対応表に無い装備は **200 で `reference: null`・`points: []`**(404 にしない。コンソールにエラーを出さないため)。
   - 監視グループに無い itemId は 404、`granularityMinutes` が許可外なら 400(既存ルートと同じ文言の流儀)。
 - `contract/response_fields.json` に新ルートを追加。テストは `tests/test_app_discovery.py` / `test_poll_discovery.py` / `test_db_discovery.py` に追加。
@@ -139,9 +139,9 @@
 | 5 | 23:00 より後(R2): 表示中の装備と参照装備の両方に `23:30` の点を足し、その値を 23:00 以前の3倍にしても、`start` は基準2と同じ(± 0.01) |
 | 6 | 延長不可: 参照装備の点列が空 / 最後の点が前日 / 時刻差 31 分 / 参照装備の ☆16 が `-` → いずれも `nextDayStarts` が `null` |
 | 7 | 決め直し後(D8): `start = 1,000,000`、☆16、決め直しから 0 / 1 / 12 / 24 時間後 = 1,000,000 / 987,500 / 850,000 / 700,000(± 0.01)。`D` の星は `nextDay` の有無で値が変わらない |
-| 8 | `nextDay` を渡さない `projectPricesAt` / `buildProjectedPoints` と、☆15 以上の `formedDayBase` の既存テストが**書き換えなしで**全部通る |
+| 8 | `nextDay` を渡さない `projectPricesAt` / `buildProjectedPoints` と、☆15 以上の `formedDayBase` の既存テストが**期待値の数字を変えずに**全部通る。【訂正 2026-12-04】当初「書き換えなしで」としたのは統括の見落とし。既存 fixture は index 0(☆1)に置かれており、D5 で ☆1 の率が変わるため通らない。実装担当の停止報告を受け、fixture の位置だけを index 15(☆16)へ移すことを認めた(添字のみ変更可、期待値は変更不可。移した後のテストが D5 適用前のコードでも全件通ることを確認する) |
 | 9 | サーバー: 対応表のある装備 → 200・`reference.itemId = 1032241`・`points[].prices` の長さ 25。対応表の無い監視中の装備 → 200・`reference: null`・`points: []`。未知の itemId → 404。`granularityMinutes=7` → 400 |
-| 10 | サーバー: 新ルートの応答(48時間・15分刻み・25星)が identity ≤ 80 KB、gzip ≤ 25 KB(fixture で実測) |
+| 10 | サーバー: 新ルートの応答(24時間・15分刻み・25星)が identity ≤ 80 KB、gzip ≤ 25 KB(fixture で実測)。【変更 2026-12-04】期間を 48 → 24 時間に変更。閾値は据え置き |
 | 11 | ポーリング: 対応表1件のとき1回の実行でリクエストが**ちょうど1回増える**。参照装備の取得が失敗しても新規装備の `polled` / `rowsWritten` と終了コードが、失敗させない場合と同じ |
 | 12 | 削除: 14日より古い参照行だけが消え、`sf_discovery_price_history` の行数は実行前後で同じ |
 | 13 | 既存9ルートの応答が、同じ fixture で変更前後バイト一致 |
