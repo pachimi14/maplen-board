@@ -739,9 +739,9 @@
       "inconsistentWarning": "Lần quét gần nhất phát hiện sự không khớp giữa các biến thể nghề trong nhóm này. Đang hiển thị dữ liệu xác nhận gần nhất."
     },
     "history": {
-      "title": "Lịch sử giá",
-      "loadError": "Không thể tải lịch sử giá. Vui lòng tải lại sau ít phút.",
-      "noData": "Chưa có giá nào được ghi nhận."
+      "title": "Lịch sử chi phí kỳ vọng",
+      "loadError": "Không thể tải lịch sử chi phí kỳ vọng. Vui lòng tải lại sau ít phút.",
+      "noData": "Chưa có đủ giá được ghi nhận để vẽ lịch sử."
     },
     "prices": {
       "star": "Sao",

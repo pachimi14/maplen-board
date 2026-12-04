@@ -739,9 +739,9 @@
       "inconsistentWarning": "The latest scan found a mismatch between this group's job variants. Showing the last confirmed data."
     },
     "history": {
-      "title": "Price history",
-      "loadError": "Could not load the price history. Please reload in a moment.",
-      "noData": "No recorded prices yet."
+      "title": "Expected cost history",
+      "loadError": "Could not load the expected-cost history. Please reload in a moment.",
+      "noData": "Not enough recorded prices to draw a history yet."
     },
     "prices": {
       "star": "Star",
