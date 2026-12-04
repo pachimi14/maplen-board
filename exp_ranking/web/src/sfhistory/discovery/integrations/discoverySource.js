@@ -167,6 +167,48 @@ export function normalizeDiscoveryPriceHistoryPayload(payload, expectedItemId) {
   };
 }
 
+/** IMPL_PLAN_SH52: `/sf-history/discovery/cube-price-history` -> cross-cube
+ * snapshots `points[{ date, cubes[], steps }]` -- the shape
+ * `domain/cubeSeries.js#buildCubeSeries` consumes unchanged. `cubes[]` (the
+ * `[{ cubeItemId, cubeName }]` list) is the single source of cube order;
+ * `points[i].cubes[j]` belongs to `cubes[j]`. A slot stays `null` where that
+ * cube has no row; the price floor (1e-06) is a REAL number and passes
+ * through as one (never nulled). */
+export function normalizeDiscoveryCubePriceHistoryPayload(payload, expectedItemId) {
+  const empty = { itemName: null, granularityMinutes: null, days: null, startDate: null, endDate: null, cubes: [], points: [] };
+  if (!payload || payload.itemId !== expectedItemId || !Array.isArray(payload.points) || !Array.isArray(payload.cubes)) {
+    return { ok: false, code: "invalidFormat", ...empty };
+  }
+  const cubes = payload.cubes
+    .filter((cube) => Number.isInteger(cube?.cubeItemId))
+    .map((cube) => ({
+      cubeItemId: cube.cubeItemId,
+      cubeName: typeof cube.cubeName === "string" && cube.cubeName ? cube.cubeName : String(cube.cubeItemId),
+    }));
+  if (cubes.length !== payload.cubes.length) {
+    // a dropped cube would shift every index after it -- refuse, never misalign
+    return { ok: false, code: "invalidFormat", ...empty };
+  }
+  const points = payload.points
+    .filter((point) => typeof point?.date === "string" && Array.isArray(point?.cubes))
+    .map((point) => ({
+      date: point.date,
+      cubes: point.cubes.map(toFiniteOrNull),
+      steps: typeof point.steps === "string" ? point.steps : "",
+    }));
+  return {
+    ok: true,
+    code: "ok",
+    itemName: toNonEmptyStringOrNull(payload.itemName),
+    granularityMinutes: Number.isInteger(payload.granularityMinutes) ? payload.granularityMinutes : null,
+    days: Number.isInteger(payload.days) ? payload.days : null,
+    startDate: toNonEmptyStringOrNull(payload.startDate),
+    endDate: toNonEmptyStringOrNull(payload.endDate),
+    cubes,
+    points,
+  };
+}
+
 export function createDiscoverySource({
   baseUrl = import.meta.env.VITE_SF_HISTORY_API_BASE || DEFAULT_DISCOVERY_API_BASE,
   fetchImpl = (...args) => fetch(...args),
@@ -208,6 +250,23 @@ export function createDiscoverySource({
           return { ok: false, code: response.status === 404 ? "notFound" : "httpError", ...empty };
         }
         return normalizeDiscoveryPriceHistoryPayload(await response.json(), itemId);
+      } catch (error) {
+        return { ok: false, code: error?.name === "AbortError" ? "aborted" : "networkError", ...empty };
+      }
+    },
+
+    /** IMPL_PLAN_SH52: same request shape as `loadPriceHistory` above. */
+    async loadCubePriceHistory(itemId, { granularityMinutes, days, signal } = {}) {
+      const empty = { itemName: null, granularityMinutes: null, days: null, startDate: null, endDate: null, cubes: [], points: [] };
+      const params = [`itemId=${encodeURIComponent(itemId)}`];
+      if (Number.isInteger(granularityMinutes)) params.push(`granularityMinutes=${granularityMinutes}`);
+      if (Number.isInteger(days)) params.push(`days=${days}`);
+      try {
+        const response = await fetchImpl(`${baseUrl}/sf-history/discovery/cube-price-history?${params.join("&")}`, { signal });
+        if (!response.ok) {
+          return { ok: false, code: response.status === 404 ? "notFound" : "httpError", ...empty };
+        }
+        return normalizeDiscoveryCubePriceHistoryPayload(await response.json(), itemId);
       } catch (error) {
         return { ok: false, code: error?.name === "AbortError" ? "aborted" : "networkError", ...empty };
       }

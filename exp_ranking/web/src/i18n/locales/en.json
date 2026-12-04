@@ -743,6 +743,11 @@
       "loadError": "Could not load the expected-cost history. Please reload in a moment.",
       "noData": "Not enough recorded prices to draw a history yet."
     },
+    "cubeHistory": {
+      "title": "Cube price history",
+      "loadError": "Could not load the cube price history. Please reload in a moment.",
+      "noData": "Not enough recorded prices to draw a history yet."
+    },
     "prices": {
       "star": "Star",
       "price": "Price (NESO)",

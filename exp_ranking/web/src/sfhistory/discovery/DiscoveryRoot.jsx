@@ -7,12 +7,15 @@ import { discoverySource } from "./integrations/discoverySource.js";
 import { formatCompactNeso, formatExactNeso, formatFormingBandRanges, formatTimestamp, formatTooltipDate } from "../domain/format.js";
 import { buildExpectedSeries, defaultPresetForMaxStar, isValidStarRange } from "../domain/series.js";
 import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint, shouldLoadPriceHistory } from "./domain/discoverySeries.js";
+import { cubeOrderFromCubes, defaultCubeSelection, shouldLoadCubePriceHistory } from "./domain/discoveryCubeSeries.js";
+import { buildCubeSeries } from "../domain/cubeSeries.js";
 import { isObservationStale } from "./domain/bands.js";
 import { resolveCarriedSelection } from "../domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "../selectionStore.js";
 import SfHistoryTabs from "../SfHistoryTabs.jsx";
 import SfHistoryChart from "../components/SfHistoryChart.jsx";
 import StarRangeSelector from "../components/StarRangeSelector.jsx";
+import DiscoveryCubeTypeSelector from "./components/DiscoveryCubeTypeSelector.jsx";
 import DiscoveryCubeTable from "./components/DiscoveryCubeTable.jsx";
 import DiscoveryEquipmentSelector from "./components/DiscoveryEquipmentSelector.jsx";
 import DiscoveryPriceTable from "./components/DiscoveryPriceTable.jsx";
@@ -51,6 +54,10 @@ export default function DiscoveryRoot({ showExpected = false }) {
   // IMPL_PLAN_SH51: the 5-min-poll price history (server defaults for
   // granularity/days -- this page never picks them).
   const [historyState, setHistoryState] = useState({ status: "idle", points: [], maxStar: null });
+  // IMPL_PLAN_SH52: the 5-min-poll CUBE price history (same expected-route
+  // gate as the star-force history above).
+  const [cubeHistoryState, setCubeHistoryState] = useState({ status: "idle", cubes: [], points: [] });
+  const [selectedCubeItemId, setSelectedCubeItemId] = useState(null);
   const [range, setRange] = useState(null); // { startStar, targetStar }
   const [recentState, setRecentState] = useState({ status: "loading", days: null, items: [] });
 
@@ -153,6 +160,40 @@ export default function DiscoveryRoot({ showExpected = false }) {
       cancelled = true;
     };
   }, [showExpected, selectedItemId]);
+
+  useEffect(() => {
+    // IMPL_PLAN_SH52: no request at all unless this is the expected-cost
+    // route (same gate as the star-force history effect above).
+    if (!shouldLoadCubePriceHistory(showExpected, selectedItemId)) return;
+    let cancelled = false;
+    setCubeHistoryState({ status: "loading", cubes: [], points: [] });
+    discoverySource.loadCubePriceHistory(selectedItemId).then((result) => {
+      if (cancelled) return;
+      if (!result.ok && result.code === "notFound") {
+        setCubeHistoryState({ status: "ready", cubes: [], points: [] });
+        return;
+      }
+      if (!result.ok) {
+        setCubeHistoryState({ status: "error", cubes: [], points: [] });
+        return;
+      }
+      setCubeHistoryState({ status: "ready", cubes: result.cubes, points: result.points });
+      setSelectedCubeItemId((prev) =>
+        result.cubes.some((cube) => cube.cubeItemId === prev) ? prev : defaultCubeSelection(result.cubes),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showExpected, selectedItemId]);
+
+  const cubeSeries = useMemo(
+    () =>
+      cubeHistoryState.status === "ready" && selectedCubeItemId != null
+        ? buildCubeSeries(cubeHistoryState.points, cubeOrderFromCubes(cubeHistoryState.cubes), selectedCubeItemId)
+        : [],
+    [cubeHistoryState, selectedCubeItemId],
+  );
 
   const historySeries = useMemo(
     () => (range && historyState.status === "ready" ? buildExpectedSeries(historyState.points, range.startStar, range.targetStar) : []),
@@ -284,6 +325,32 @@ export default function DiscoveryRoot({ showExpected = false }) {
                   </div>
                   <div className="sfh-summary-card">
                     <SfHistoryChart series={historySeries} pointKind="instant" />
+                  </div>
+                </>
+              )}
+            </section>
+            ) : null}
+
+            {/* IMPL_PLAN_SH52: per-cube price history from the same poll.
+                Series via the existing buildCubeSeries (no second one). */}
+            {showExpected ? (
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold text-slate-100">{t("sfhistoryDiscovery.cubeHistory.title")}</h2>
+              {cubeHistoryState.status === "error" ? (
+                <p className="text-sm text-amber-400">{t("sfhistoryDiscovery.cubeHistory.loadError")}</p>
+              ) : cubeHistoryState.status !== "ready" ? (
+                <p className="text-sm text-slate-500">{t("sfhistoryDiscovery.loading")}</p>
+              ) : cubeHistoryState.cubes.length === 0 || cubeHistoryState.points.length === 0 ? (
+                <p className="text-sm text-slate-400">{t("sfhistoryDiscovery.cubeHistory.noData")}</p>
+              ) : (
+                <>
+                  <DiscoveryCubeTypeSelector
+                    cubes={cubeHistoryState.cubes}
+                    value={selectedCubeItemId}
+                    onChange={setSelectedCubeItemId}
+                  />
+                  <div className="sfh-summary-card">
+                    <SfHistoryChart series={cubeSeries} pointKind="instant" />
                   </div>
                 </>
               )}

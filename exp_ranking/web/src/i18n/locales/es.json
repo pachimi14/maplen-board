@@ -743,6 +743,11 @@
       "loadError": "No se pudo cargar el historial del coste esperado. Vuelve a cargar en un momento.",
       "noData": "Aún no hay suficientes precios registrados para dibujar un historial."
     },
+    "cubeHistory": {
+      "title": "Historial de precios de los cubos",
+      "loadError": "No se pudo cargar el historial de precios de los cubos. Vuelve a cargar en un momento.",
+      "noData": "Aún no hay suficientes precios registrados para dibujar un historial."
+    },
     "prices": {
       "star": "Estrella",
       "price": "Precio (NESO)",

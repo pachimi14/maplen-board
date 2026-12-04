@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createDiscoverySource,
   normalizeDiscoveryEquipmentPayload,
+  normalizeDiscoveryCubePriceHistoryPayload,
   normalizeDiscoveryPriceHistoryPayload,
   normalizeDiscoveryPricesPayload,
   normalizeDiscoveryRecentPayload,
@@ -284,5 +285,56 @@ describe("normalizeDiscoveryPriceHistoryPayload (IMPL_PLAN_SH51)", () => {
     expect(normalizeDiscoveryPriceHistoryPayload(good, 8).code).toBe("invalidFormat");
     expect(normalizeDiscoveryPriceHistoryPayload({ itemId: 7 }, 7).code).toBe("invalidFormat");
     expect(normalizeDiscoveryPriceHistoryPayload(null, 7).code).toBe("invalidFormat");
+  });
+});
+
+describe("cube price history (IMPL_PLAN_SH52)", () => {
+  const good = {
+    itemId: 7, itemName: "X", granularityMinutes: 15, days: 14, startDate: "s", endDate: "e",
+    cubes: [{ cubeItemId: 2711000, cubeName: "Occult Cube" }, { cubeItemId: 5062503, cubeName: "White Cube" }],
+    points: [
+      { date: "2026-12-03T00:14:00Z", cubes: [1e-6, "bad"], steps: "D-" },
+      { date: 5, cubes: [1, 2] },
+      { date: "2026-12-03T00:29:00Z", cubes: [2, 3] },
+    ],
+  };
+
+  it("keeps the floor as a number, nulls non-finite entries, drops malformed points", () => {
+    const result = normalizeDiscoveryCubePriceHistoryPayload(good, 7);
+    expect(result.ok).toBe(true);
+    expect(result.cubes).toEqual(good.cubes);
+    expect(result.points).toEqual([
+      { date: "2026-12-03T00:14:00Z", cubes: [1e-6, null], steps: "D-" },
+      { date: "2026-12-03T00:29:00Z", cubes: [2, 3], steps: "" },
+    ]);
+  });
+
+  it("rejects a wrong itemId, missing cubes/points, or a malformed cube entry (never misaligns)", () => {
+    expect(normalizeDiscoveryCubePriceHistoryPayload(good, 8).code).toBe("invalidFormat");
+    expect(normalizeDiscoveryCubePriceHistoryPayload({ itemId: 7, points: [] }, 7).code).toBe("invalidFormat");
+    expect(normalizeDiscoveryCubePriceHistoryPayload({ ...good, cubes: [{ cubeItemId: "x" }, good.cubes[1]] }, 7).code).toBe("invalidFormat");
+    expect(normalizeDiscoveryCubePriceHistoryPayload(null, 7).code).toBe("invalidFormat");
+  });
+
+  it("loadCubePriceHistory sends only the given params, maps 404 -> notFound, throw -> networkError", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: false, status: 404 });
+    const source = createDiscoverySource({ baseUrl: "https://x", fetchImpl });
+    const result = await source.loadCubePriceHistory(1113306);
+    expect(fetchImpl).toHaveBeenCalledWith("https://x/sf-history/discovery/cube-price-history?itemId=1113306", { signal: undefined });
+    expect(result).toMatchObject({ ok: false, code: "notFound", cubes: [], points: [] });
+    await source.loadCubePriceHistory(1113306, { granularityMinutes: 15, days: 14 });
+    expect(fetchImpl).toHaveBeenLastCalledWith(
+      "https://x/sf-history/discovery/cube-price-history?itemId=1113306&granularityMinutes=15&days=14",
+      { signal: undefined },
+    );
+    const failing = createDiscoverySource({ baseUrl: "https://x", fetchImpl: vi.fn().mockRejectedValue(new Error("boom")) });
+    expect((await failing.loadCubePriceHistory(1)).code).toBe("networkError");
+  });
+
+  it("loadCubePriceHistory normalizes a good payload", async () => {
+    const source = createDiscoverySource({ baseUrl: "https://x", fetchImpl: vi.fn().mockResolvedValue({ ok: true, json: async () => good }) });
+    const result = await source.loadCubePriceHistory(7);
+    expect(result.ok).toBe(true);
+    expect(result.points[0].cubes).toEqual([1e-6, null]);
   });
 });
