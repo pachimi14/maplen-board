@@ -752,10 +752,8 @@
     "projection": {
       "title": "If nobody enhances",
       "note": "Falls 1% every minute (half-life about 69 min). If anyone enhances, the price goes up, so the real price can end up above this line. The smaller the price gets, the faster it actually falls.",
-      "unavailable": "The formed prices ({{ranges}}) have not been falling at their steady rate since the last re-set, so no decline line is shown (this happens after someone enhances, for example).",
       "unavailableCube": "This range includes already-formed prices, so no decline line is shown (it appears only for ranges where every price is still forming).",
-      "pending": "The formed prices ({{ranges}}) were re-set only a short while ago. No decline line is shown until about an hour of their decline has been observed.",
-      "noteFormed": "Prices still forming fall 1% every minute; formed prices ({{ranges}}) fall every hour by 1.25% of their value at the start of the day. If anyone enhances, the price goes up, so the real price can end up above this line. Formed prices are re-set at {{timestamp}}, so the line stops there.",
+      "noteFormed": "Prices still forming fall 1% every minute; formed prices ({{ranges}}) are drawn at the pace seen so far today (each hour, about 1.25% of their value at the start of the day). If anyone enhances, the price goes up, so the real price can end up above this line. Right after an enhancement, the price can fall faster than this line. Formed prices are re-set at {{timestamp}}, so the line stops there.",
       "beforeReset": "Just before the re-set",
       "after": "After {{hours}} h",
       "toFloor": "Reaches the floor of 0.000001 around {{timestamp}} (it can actually get there sooner)"

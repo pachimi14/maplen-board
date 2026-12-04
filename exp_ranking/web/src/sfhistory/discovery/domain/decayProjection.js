@@ -86,9 +86,8 @@ export function isProjectable(steps, indices) {
 }
 
 // ---------------------------------------------------------------------------
-// IMPL_PLAN_SH54: formed (`step = C`) prices. Still NOT a forecast -- a
-// conditional "if nobody enhances" line, drawn only while the day's measured
-// data verifiably follows the rule below.
+// IMPL_PLAN_SH54/SH55: formed (`step = C`) prices. Still NOT a forecast -- a
+// conditional "if nobody enhances" line at the day's base pace (formedDayBase).
 
 /** Hourly drop of a `C` (formed) price, as a fraction of its value at 00:00
  * UTC: `p(h) = open * (1 - FORMED_DROP_PER_HOUR * h)`, `h` = hours since
@@ -98,22 +97,6 @@ export function isProjectable(steps, indices) {
  * value, not a guess; 1 item, 2 bands, 3 days. The rule is re-set every
  * 00:00 UTC (never extrapolate across it). */
 export const FORMED_DROP_PER_HOUR = 0.0125;
-
-/** Max relative difference between a measured `C` price and the rule for the
- * day's every point (LULU-195: no-enhancement days <= 0.0089%, days with an
- * enhancement 16-39% off). Any point outside this -> that star is
- * "unverified" and no line is drawn for ranges depending on it. */
-export const FORMED_RULE_TOLERANCE = 0.001;
-
-/** Minimum minutes between the day's first point and the latest point before
- * a formed price counts as verified. With a single point (or a short span)
- * the day open is back-computed from the very point being checked, so the
- * rule check passes trivially -- and after an enhancement the price keeps
- * its ORIGINAL absolute slope, so a jump of factor J right after the re-set
- * stays within FORMED_RULE_TOLERANCE until the span reaches 60 min:
- * 0.0125 * (J - 1) / J * 1h >= 0.001 detects J >= ~1.087 (observed jumps:
- * x1.151 and x1.387). Shorter spans are "pending", never drawn. */
-export const FORMED_RULE_MIN_SPAN_MINUTES = 60;
 
 const MS_PER_HOUR = 3600000;
 
@@ -138,53 +121,15 @@ function isPositiveFinite(value) {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
-/** The 00:00 UTC value (`open`) of band `index` if the latest point's UTC
- * day follows the formed rule at EVERY point of that day (only that day's
- * points are looked at); otherwise `null`. */
-export function formedDayOpen(points, index) {
-  if (!Array.isArray(points) || points.length === 0) return null;
-  const last = points[points.length - 1];
-  const dayStart = utcDayStartMs(last?.date);
-  if (dayStart == null) return null;
-  const day = points.filter((point) => utcDayStartMs(point?.date) === dayStart && Date.parse(point.date) <= Date.parse(last.date));
-  if (day.length === 0) return null;
-  const hoursOf = (point) => (Date.parse(point.date) - dayStart) / MS_PER_HOUR;
-  for (const point of day) {
-    if (typeof point.steps !== "string" || point.steps[index] !== "C" || !isPositiveFinite(point.prices?.[index])) return null;
-  }
-  const first = day[0];
-  const factor = 1 - FORMED_DROP_PER_HOUR * hoursOf(first);
-  if (!(factor > 0)) return null;
-  const open = first.prices[index] / factor;
-  for (const point of day) {
-    const rule = open * (1 - FORMED_DROP_PER_HOUR * hoursOf(point));
-    if (!(rule > 0) || Math.abs(point.prices[index] - rule) / rule > FORMED_RULE_TOLERANCE) return null;
-  }
-  return open;
-}
-
-/** Minutes from the first point of the latest point's UTC day to the latest
- * point; `0` for no usable data. */
-export function formedDaySpanMinutes(points) {
-  if (!Array.isArray(points) || points.length === 0) return 0;
-  const last = points[points.length - 1];
-  const dayStart = utcDayStartMs(last?.date);
-  if (dayStart == null) return 0;
-  const first = points.find((point) => utcDayStartMs(point?.date) === dayStart);
-  return first ? (Date.parse(last.date) - Date.parse(first.date)) / 60000 : 0;
-}
-
 /** Classifies the bands (`indices`, e.g. `requiredPriceStars(...)`) a range
  * depends on, from the latest point's `steps`:
- *  - "missing": an index out of range / not `D` or `C` / price null (wins)
- *  - "unverified": some `C` fails `formedDayOpen`
- *  - "pending": every `C` passes but the day's data spans less than
- *    FORMED_RULE_MIN_SPAN_MINUTES (cannot be verified yet; not drawn)
- *  - "formed": has `C`, all verified and spanning >= 60 min (`opens[index]` = day open)
+ *  - "missing": an index out of range / not `D` or `C` / price null / a `C`
+ *    with no usable base pace (wins)
+ *  - "formed": has `C` (`formed` = their indices, `bases[index]` = the day's
+ *    base pace in NESO/hour, see formedDayBase)
  *  - "forming": all `D` */
 export function classifyProjection(points, indices) {
-  const result = { mode: "missing", formed: [], unverified: [], pending: [], opens: {} };
-  const spanOk = formedDaySpanMinutes(points) >= FORMED_RULE_MIN_SPAN_MINUTES;
+  const result = { mode: "missing", formed: [], bases: {} };
   const last = Array.isArray(points) && points.length ? points[points.length - 1] : null;
   if (!last || typeof last.steps !== "string" || !Array.isArray(last.prices) || !Array.isArray(indices) || indices.length === 0) return result;
   const sorted = [...indices].sort((a, b) => a - b);
@@ -196,30 +141,29 @@ export function classifyProjection(points, indices) {
       continue;
     }
     if (step === "C") {
-      const open = formedDayOpen(points, index);
-      if (open == null) result.unverified.push(index);
-      else if (!spanOk) result.pending.push(index);
+      const base = formedDayBase(points, index);
+      if (base == null) missing = true;
       else {
         result.formed.push(index);
-        result.opens[index] = open;
+        result.bases[index] = base;
       }
     }
   }
-  result.mode = missing ? "missing" : result.unverified.length ? "unverified" : result.pending.length ? "pending" : result.formed.length ? "formed" : "forming";
+  result.mode = missing ? "missing" : result.formed.length ? "formed" : "forming";
   return result;
 }
 
 /** The price vector `minutes` after `lastPoint`, one price at a time:
- * `D` -> `projectedValue`; `C` with a verified `opens[i]` -> the latest
- * measured value minus `FORMED_DROP_PER_HOUR * open * hours` (floored);
- * anything else passes through unchanged. */
-export function projectPricesAt(lastPoint, opens, minutes) {
+ * `D` -> `projectedValue`; `C` with a `bases[i]` (NESO/hour) -> the latest
+ * measured value minus `base * hours` (floored at PRICE_FLOOR); anything else
+ * passes through unchanged. */
+export function projectPricesAt(lastPoint, bases, minutes) {
   const steps = lastPoint?.steps;
   return (lastPoint?.prices ?? []).map((price, index) => {
     if (price == null || typeof steps !== "string") return price;
     if (steps[index] === "D") return projectedValue(price, minutes) ?? price;
-    if (steps[index] === "C" && opens?.[index] != null) {
-      return Math.max(price - FORMED_DROP_PER_HOUR * opens[index] * (minutes / 60), PRICE_FLOOR);
+    if (steps[index] === "C" && bases?.[index] != null) {
+      return Math.max(price - bases[index] * (minutes / 60), PRICE_FLOOR);
     }
     return price;
   });
@@ -228,9 +172,9 @@ export function projectPricesAt(lastPoint, opens, minutes) {
 /** `[{ date, prices, steps, closed: false }]`: the latest point itself first,
  * then every `stepMinutes` up to `horizonMinutes` -- or, with `untilIso`,
  * up to and exactly ending at `untilIso` (never past it). */
-export function buildProjectedPoints(lastPoint, opens, { stepMinutes, horizonMinutes, untilIso }) {
+export function buildProjectedPoints(lastPoint, bases, { stepMinutes, horizonMinutes, untilIso }) {
   if (!lastPoint || !Number.isInteger(stepMinutes) || stepMinutes <= 0 || addMinutesIso(lastPoint.date, 0) == null) return [];
-  const make = (date, minutes) => ({ date, prices: projectPricesAt(lastPoint, opens, minutes), steps: lastPoint.steps, closed: false });
+  const make = (date, minutes) => ({ date, prices: projectPricesAt(lastPoint, bases, minutes), steps: lastPoint.steps, closed: false });
   const out = [{ date: lastPoint.date, prices: lastPoint.prices, steps: lastPoint.steps, closed: false }];
   let total = horizonMinutes;
   if (untilIso != null) {

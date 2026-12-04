@@ -5,14 +5,11 @@ import {
   DECAY_PER_MINUTE,
   PRICE_FLOOR,
   FORMED_DROP_PER_HOUR,
-  FORMED_RULE_MIN_SPAN_MINUTES,
-  FORMED_RULE_TOLERANCE,
   buildFutureBlanks,
   buildProjectedPoints,
   buildProjectionRows,
   classifyProjection,
   formedDayBase,
-  formedDayOpen,
   isProjectable,
   minutesToFloor,
   nextUtcMidnight,
@@ -135,38 +132,6 @@ function baseColumn({ index = 0, steps = "C", mutate } = {}) {
 describe("constants (SH-54 D1)", () => {
   it("are the LULU-195 values", () => {
     expect(FORMED_DROP_PER_HOUR).toBe(0.0125);
-    expect(FORMED_RULE_TOLERANCE).toBe(0.001);
-  });
-});
-
-describe("formedDayOpen (acceptance 1, 2)", () => {
-  const col = baseColumn();
-  it("recovers the open from the column (rule values match the plan's)", () => {
-    expect(col[0].prices[0]).toBeCloseTo(1196500, 0);
-    expect(col[24].prices[0]).toBeCloseTo(1106500, 0);
-    expect(col[48].prices[0]).toBeCloseTo(1016500, 0);
-    expect(Math.abs(formedDayOpen(col, 0) - OPEN)).toBeLessThanOrEqual(1);
-  });
-  it("tolerates a +0.05% shift, rejects +0.5%", () => {
-    expect(formedDayOpen(baseColumn({ mutate: (p, k) => (k === 20 ? p * 1.0005 : p) }), 0)).not.toBeNull();
-    expect(formedDayOpen(baseColumn({ mutate: (p, k) => (k === 20 ? p * 1.005 : p) }), 0)).toBeNull();
-  });
-  it("rejects a column that jumps x1.15 part-way", () => {
-    expect(formedDayOpen(baseColumn({ mutate: (p, k) => (k >= 30 ? p * 1.15 : p) }), 0)).toBeNull();
-  });
-  it("rejects when any of the day's points is not C", () => {
-    const bad = baseColumn();
-    bad[10] = { ...bad[10], steps: "D" };
-    expect(formedDayOpen(bad, 0)).toBeNull();
-  });
-  it("looks only at the latest point's UTC day", () => {
-    const prev = Array.from({ length: 5 }, (_, k) => ({ date: `2026-12-02T0${k}:00:00Z`, prices: [k * 777 + 1], steps: "D" }));
-    expect(Math.abs(formedDayOpen([...prev, ...baseColumn()], 0) - OPEN)).toBeLessThanOrEqual(1);
-  });
-  it("bad input -> null", () => {
-    expect(formedDayOpen([], 0)).toBeNull();
-    expect(formedDayOpen(null, 0)).toBeNull();
-    expect(formedDayOpen(baseColumn(), 3)).toBeNull();
   });
 });
 
@@ -181,15 +146,15 @@ describe("nextUtcMidnight (acceptance 3)", () => {
 
 describe("projectPricesAt (acceptance 4)", () => {
   const last = { date: "2026-12-03T12:14:00Z", prices: [1016500, 20000], steps: "CD" };
-  const opens = { 0: OPEN };
+  const bases = { 0: 15000 };
   it("C falls linearly from the measured value; D decays x0.99/min", () => {
     for (const [minutes, expected] of [[60, 1001500], [180, 971500], [360, 926500], [706, 840000]]) {
-      expect(Math.abs(projectPricesAt(last, opens, minutes)[0] - expected)).toBeLessThanOrEqual(1);
+      expect(Math.abs(projectPricesAt(last, bases, minutes)[0] - expected)).toBeLessThanOrEqual(0.01);
     }
-    expect(Math.abs(projectPricesAt(last, opens, 60)[1] - 10943.13)).toBeLessThanOrEqual(0.01);
-    expect(Math.abs(projectPricesAt(last, opens, 360)[1] - 536.66)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(projectPricesAt(last, bases, 60)[1] - 10943.13)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(projectPricesAt(last, bases, 360)[1] - 536.66)).toBeLessThanOrEqual(0.01);
   });
-  it("unverified C / '-' / null pass through unchanged", () => {
+  it("C without a base / '-' / null pass through unchanged", () => {
     const passed = projectPricesAt({ prices: [5, 6, null], steps: "C-D" }, {}, 60);
     expect(passed).toEqual([5, 6, null]);
   });
@@ -199,7 +164,7 @@ describe("buildProjectedPoints (acceptance 5)", () => {
   const col = baseColumn();
   const last = col[col.length - 1];
   const until = "2026-12-04T00:00:00Z";
-  const points = buildProjectedPoints(last, { 0: OPEN }, { stepMinutes: 15, untilIso: until });
+  const points = buildProjectedPoints(last, { 0: 15000 }, { stepMinutes: 15, untilIso: until });
   it("ends exactly at untilIso, never past it, all open, starts at the latest point", () => {
     expect(points[points.length - 1].date).toBe(until);
     expect(points.filter((p) => Date.parse(p.date) > Date.parse(until))).toHaveLength(0);
@@ -215,33 +180,33 @@ describe("buildProjectedPoints (acceptance 5)", () => {
   });
 });
 
-describe("classifyProjection (acceptance 6)", () => {
-  it("forming / formed / unverified / missing", () => {
+describe("classifyProjection (SH-55)", () => {
+  it("forming / formed / missing", () => {
     const d = [{ date: "2026-12-03T12:14:00Z", prices: [10, 20], steps: "DD" }];
     expect(classifyProjection(d, [0, 1]).mode).toBe("forming");
     const formed = classifyProjection(baseColumn(), [0]);
     expect(formed.mode).toBe("formed");
     expect(formed.formed).toEqual([0]);
-    expect(Math.abs(formed.opens[0] - OPEN)).toBeLessThanOrEqual(1);
-    const jumped = classifyProjection(baseColumn({ mutate: (p, k) => (k >= 30 ? p * 1.15 : p) }), [0]);
-    expect(jumped.mode).toBe("unverified");
-    expect(jumped.unverified).toEqual([0]);
+    expect(Math.abs(formed.bases[0] - 15000)).toBeLessThanOrEqual(0.01);
     const dash = [{ date: "2026-12-03T12:14:00Z", prices: [10, null], steps: "D-" }];
     expect(classifyProjection(dash, [0, 1]).mode).toBe("missing");
     expect(classifyProjection(dash, [0, 5]).mode).toBe("missing");
-  });
-  it("missing wins over unverified", () => {
-    const col = baseColumn({ index: 1, steps: "-C", mutate: (p, k) => (k >= 30 ? p * 1.15 : p) });
-    col.forEach((p) => { p.prices[0] = null; });
-    expect(classifyProjection(col, [0, 1]).mode).toBe("missing");
     expect(classifyProjection([], [0]).mode).toBe("missing");
+  });
+  it("no verification any more: an enhanced day is still formed (plan series B, C, D and a single point)", () => {
+    for (const series of [SERIES_B, SERIES_C, SERIES_D, SERIES_A.slice(0, 1)]) {
+      expect(classifyProjection(series, [0]).mode).toBe("formed");
+    }
+  });
+  it("a C that cannot get a base (bad price) is missing", () => {
+    expect(classifyProjection([{ date: "2026-12-04T00:14:00Z", prices: [-5], steps: "C" }], [0]).mode).toBe("missing");
   });
 });
 
 describe("linear decomposition and SH-53 agreement (acceptance 7, 8)", () => {
   const stepsMixed = "D".repeat(15) + "CC" + "D".repeat(8);
   const prices = Array.from({ length: 25 }, (_, i) => 150000 + i * 91234.5);
-  const opens = { 15: prices[15] * 1.1, 16: prices[16] * 1.07 };
+  const opens = { 15: 15000, 16: 21000 }; // NESO/hour base paces
   const last = { date: "2026-12-03T05:00:00Z", prices, steps: stepsMixed };
   for (const [startStar, targetStar] of [[0, 22], [0, 17], [19, 25]]) {
     for (const minutes of [60, 180, 360]) {
@@ -277,56 +242,6 @@ describe("starRangesFromIndices (acceptance 9)", () => {
       { startStar: 18, endStar: 18 },
     ]);
     expect(starRangesFromIndices([])).toEqual([]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// SH-54 review fix: a day with too little data cannot be verified ("pending").
-// Hand-written series (not the implementation's formula).
-function dayPoints(minutes, priceAt, steps = "C") {
-  return minutes.map((m) => ({
-    date: `2026-12-04T${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}:00Z`,
-    prices: [priceAt(m)],
-    steps,
-  }));
-}
-// no enhancement: 1,200,000 at 00:00, -15,000 per hour
-const plainAt = (m) => 1200000 - 15000 * (m / 60);
-// enhanced x1.151 at 00:05: 1,381,200 * (1 - 0.0125 * 5/60) = 1,379,761.25 then -15,000/h (original absolute slope)
-const jumpedAt = (m) => 1379761.25 - 15000 * ((m - 5) / 60);
-
-describe("pending: day span shorter than FORMED_RULE_MIN_SPAN_MINUTES (SH-54 review, acceptance 1-4)", () => {
-  it("constant is 60", () => {
-    expect(FORMED_RULE_MIN_SPAN_MINUTES).toBe(60);
-  });
-  it("early enhancement (x1.151 at 00:05) is pending until 60 min of data, then unverified", () => {
-    expect(classifyProjection(dayPoints([14], jumpedAt), [0]).mode).toBe("pending");
-    expect(classifyProjection(dayPoints([14, 29], jumpedAt), [0]).mode).toBe("pending");
-    expect(classifyProjection(dayPoints([14, 29, 44], jumpedAt), [0]).mode).toBe("pending");
-    const four = classifyProjection(dayPoints([14, 29, 44, 59], jumpedAt), [0]);
-    expect(four.mode).toBe("unverified");
-    expect(four.unverified).toEqual([0]);
-  });
-  it("a plain (un-enhanced) day: 45 min span pending, 60 min span formed with open 1,200,000", () => {
-    const shortSpan = classifyProjection(dayPoints([14, 29, 44, 59], plainAt), [0]);
-    expect(shortSpan.mode).toBe("pending");
-    expect(shortSpan.pending).toEqual([0]);
-    const enough = classifyProjection(dayPoints([14, 29, 44, 59, 74], plainAt), [0]);
-    expect(enough.mode).toBe("formed");
-    expect(Math.abs(enough.opens[0] - 1200000) / 1200000).toBeLessThan(1e-5);
-  });
-  it("unverified wins over pending in one range; missing wins over both", () => {
-    // index 0 fails the rule, index 1 is fine but the span is short
-    const pts = dayPoints([14, 29, 44, 59], plainAt).map((p, k) => ({
-      ...p,
-      prices: [k === 3 ? p.prices[0] * 1.01 : p.prices[0], plainAt([14, 29, 44, 59][k])],
-      steps: "CC",
-    }));
-    const both = classifyProjection(pts, [0, 1]);
-    expect(both.mode).toBe("unverified");
-    expect(both.unverified).toEqual([0]);
-    const withDash = pts.map((p) => ({ ...p, prices: [...p.prices, null], steps: "CC-" }));
-    expect(classifyProjection(withDash, [0, 1, 2]).mode).toBe("missing");
   });
 });
 
@@ -378,5 +293,27 @@ describe("formedDayBase (SH-55 acceptance 1-7)", () => {
     expect(Math.abs(formedDayBase([...prev, ...SERIES_A.slice(0, 1)], 0) - 15000)).toBeLessThanOrEqual(0.01);
     expect(formedDayBase([], 0)).toBeNull();
     expect(formedDayBase(SERIES_A, 3)).toBeNull();
+  });
+});
+
+describe("projection from the plan series (SH-55 acceptance 1, 3, 4)", () => {
+  const project = (series, minutes) => {
+    const cls = classifyProjection(series, [0]);
+    return projectPricesAt(series[series.length - 1], cls.bases, minutes)[0];
+  };
+  it("A at 12:14: +60 / +180 / +360 / +706 min", () => {
+    const a = dayAt([["00:14", 1196500], ["12:14", 1016500]]);
+    // base from min(first term 15,000; drop between the two points 15,000 ~ 180,000 / 12h)
+    for (const [minutes, expected] of [[60, 1001500], [180, 971500], [360, 926500], [706, 840000]]) {
+      expect(Math.abs(project(a, minutes) - expected)).toBeLessThanOrEqual(0.01);
+    }
+  });
+  it("B at 01:59: +60 min and to 00:00 UTC (+1,321 min)", () => {
+    expect(Math.abs(project(SERIES_B, 60) - 1337500)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(project(SERIES_B, 1321) - 1022250)).toBeLessThanOrEqual(0.01);
+  });
+  it("C at 01:59: +60 min and to 00:00 UTC", () => {
+    expect(Math.abs(project(SERIES_C, 60) - 1568000)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(project(SERIES_C, 1321) - 1252750)).toBeLessThanOrEqual(0.01);
   });
 });

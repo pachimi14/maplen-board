@@ -55,10 +55,9 @@ function buildProjection(measuredSeries, lastDate, current, granularityMinutes) 
   };
 }
 
-/** IMPL_PLAN_SH54: the SF section's line + table. `C` (formed) prices are
- * projected only while the day's data verifiably follows the formed rule
- * (decayProjection.js#classifyProjection); the line then stops at the next
- * 00:00 UTC re-set. Every price goes through the existing expected-cost
+/** IMPL_PLAN_SH54/SH55: the SF section's line + table. `C` (formed) prices fall
+ * at the day's base pace (decayProjection.js#formedDayBase); the line then
+ * stops at the next 00:00 UTC re-set. Only `missing` data draws nothing. Every price goes through the existing expected-cost
  * functions -- no expected-cost math lives here. `null` = show nothing. */
 function buildSfProjection({ points, range, measuredSeries, granularityMinutes, formatRanges }) {
   const last = latestPoint(points);
@@ -66,18 +65,14 @@ function buildSfProjection({ points, range, measuredSeries, granularityMinutes, 
   const { startStar, targetStar } = range;
   const cls = classifyProjection(points, requiredPriceStars(startStar, targetStar));
   if (cls.mode === "missing") return null;
-  if (cls.mode === "unverified") return { unavailable: true, ranges: formatRanges(cls.unverified) };
-  // Re-set only a short while ago: too little of the day to verify the rule
-  // (an early enhancement would otherwise slip through) -> no line yet.
-  if (cls.mode === "pending") return { unavailable: true, pending: true, ranges: formatRanges(cls.pending) };
   const formed = cls.mode === "formed";
   const untilIso = formed ? nextUtcMidnight(last.date) : undefined;
   if (formed && untilIso == null) return null;
   const stepMinutes = Number.isInteger(granularityMinutes) && granularityMinutes > 0 ? granularityMinutes : PROJECTION_DEFAULT_STEP_MINUTES;
-  const projected = buildProjectedPoints(last, cls.opens, { stepMinutes, horizonMinutes: PROJECTION_HORIZON_MINUTES, untilIso });
+  const projected = buildProjectedPoints(last, cls.bases, { stepMinutes, horizonMinutes: PROJECTION_HORIZON_MINUTES, untilIso });
   const rows = buildExpectedSeries(projected, startStar, targetStar);
   if (rows.length < 2 || rows[0].expected == null) return null;
-  const valueAt = (minutes) => computeCurrentExpected(projectPricesAt(last, cls.opens, minutes), startStar, targetStar);
+  const valueAt = (minutes) => computeCurrentExpected(projectPricesAt(last, cls.bases, minutes), startStar, targetStar);
   const resetMinutes = formed ? (Date.parse(untilIso) - Date.parse(last.date)) / 60000 : Infinity;
   const tableRows = PROJECTION_HOURS.filter((hours) => hours * 60 < resetMinutes).map((hours) => ({
     hours,
@@ -96,7 +91,7 @@ function buildSfProjection({ points, range, measuredSeries, granularityMinutes, 
   };
 }
 
-function ProjectionBlock({ projection, available, unavailableKey = "sfhistoryDiscovery.projection.unavailable", unavailableVars }) {
+function ProjectionBlock({ projection, available, unavailableKey, unavailableVars }) {
   const { t, language } = useTranslation();
   if (!available) return <p className="text-sm text-slate-400">{t(unavailableKey, unavailableVars)}</p>;
   if (!projection) return null;
@@ -362,7 +357,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
         : null,
     [historyState, range, historySeries, t],
   );
-  const historyProjectionDrawn = historyProjection != null && !historyProjection.unavailable;
+  const historyProjectionDrawn = historyProjection != null;
 
   const selectedCubeIndex = useMemo(
     () => cubeOrderFromCubes(cubeHistoryState.cubes).indexOf(selectedCubeItemId),
@@ -500,13 +495,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
                   </div>
                   <ProjectionBlock
                     projection={historyProjectionDrawn ? historyProjection : null}
-                    available={!historyProjection?.unavailable}
-                    unavailableKey={
-                      historyProjection?.pending
-                        ? "sfhistoryDiscovery.projection.pending"
-                        : "sfhistoryDiscovery.projection.unavailable"
-                    }
-                    unavailableVars={{ ranges: historyProjection?.ranges }}
+                    available
                   />
                 </>
               )}
