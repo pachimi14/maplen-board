@@ -904,6 +904,69 @@ def discovery_price_history_for_item(
     return [{"priceAt": price_at, "bands": bands_by_price_at.get(price_at, {})} for price_at in representatives]
 
 
+def discovery_cube_price_history_for_item(
+    conn: sqlite3.Connection, item_id: int, *, days: int, granularity_minutes: int
+) -> dict[str, Any]:
+    """IMPL_PLAN_SH52: cross-cube snapshots of ``sf_discovery_cube_price_history``
+    for one item, oldest first: ``{"cubeItemIds": [ascending], "points":
+    [{"priceAt": <one real price_at>, "cubes": {cube_item_id: (price, step)}}]}``.
+    READ-ONLY (SELECT only). Same construction as
+    ``discovery_price_history_for_item`` above (keyed by cube instead of band):
+
+    * Window ``[latest price_at of this item - days, latest price_at]``,
+      anchored on the item's own newest row. No row at all -> empty.
+    * Bucket representatives come from ``discovery.select_bucket_representatives``
+      (the NEWEST real price_at per bucket); a snapshot only holds rows of that
+      one price_at -- no mixing of times, no invented time.
+    * ``cubeItemIds`` = the cubes that actually have a row inside the window.
+    * The price floor (``discovery.PRICE_FLOOR``) is returned as-is.
+    """
+    import discovery  # local import: keeps db.py's top-level imports DB-only
+    from datetime import datetime, timedelta, timezone
+
+    latest_row = conn.execute(
+        "SELECT MAX(price_at) FROM sf_discovery_cube_price_history WHERE item_id = ?", (item_id,)
+    ).fetchone()
+    latest_at = latest_row[0] if latest_row else None
+    if latest_at is None:
+        return {"cubeItemIds": [], "points": []}
+    latest_dt = datetime.strptime(latest_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    since_iso = (latest_dt - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    cube_item_ids = [
+        row[0]
+        for row in conn.execute(
+            "SELECT DISTINCT cube_item_id FROM sf_discovery_cube_price_history "
+            "WHERE item_id = ? AND price_at >= ? ORDER BY cube_item_id",
+            (item_id, since_iso),
+        )
+    ]
+    price_ats = [
+        row[0]
+        for row in conn.execute(
+            "SELECT DISTINCT price_at FROM sf_discovery_cube_price_history "
+            "WHERE item_id = ? AND price_at >= ? ORDER BY price_at",
+            (item_id, since_iso),
+        )
+    ]
+    representatives = discovery.select_bucket_representatives(price_ats, granularity_minutes)
+    wanted = set(representatives)
+
+    cubes_by_price_at: dict[str, dict[int, tuple[float, str]]] = {}
+    cur = conn.execute(
+        "SELECT price_at, cube_item_id, price, step FROM sf_discovery_cube_price_history "
+        "WHERE item_id = ? AND price_at >= ?",
+        (item_id, since_iso),
+    )
+    for price_at, cube_item_id, price, step in cur:
+        if price_at in wanted:
+            cubes_by_price_at.setdefault(price_at, {})[cube_item_id] = (price, step)
+    return {
+        "cubeItemIds": cube_item_ids,
+        "points": [{"priceAt": price_at, "cubes": cubes_by_price_at.get(price_at, {})} for price_at in representatives],
+    }
+
+
 def discovery_max_star_for_item(conn: sqlite3.Connection, item_id: int) -> int | None:
     """(highest ``item_upgrade`` that EVER recorded ``price > PRICE_FLOOR``) + 1,
     or ``None`` if no band ever rose above the floor. Data-derived (never a

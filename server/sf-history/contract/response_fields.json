@@ -39,5 +39,11 @@
     "$comment": "IMPL_PLAN_SH51 -- GET /sf-history/discovery/price-history?itemId=&granularityMinutes=&days=. `root` and `point` are both always fully present. `points[]` is the same {date, prices[]} shape as `prices.point` (so the frontend's buildExpectedSeries consumes it unchanged) plus `steps` (one char per band: D=DISCOVERY / C=CHANGE / -=no row). Each point is ONE real price_at (newest in its bucket). `prices[i]` is null only when that band has no row at that price_at; the price floor 1e-06 is a REAL price and is never nulled. `maxStar` is data-derived (highest band that ever recorded price > floor, +1; null if none).",
     "root": ["itemId", "itemName", "upgradeCount", "granularityMinutes", "days", "startDate", "endDate", "maxStar", "points"],
     "point": ["date", "prices", "steps"]
+  },
+  "discoveryCubePriceHistory": {
+    "$comment": "IMPL_PLAN_SH52 -- GET /sf-history/discovery/cube-price-history?itemId=&granularityMinutes=&days=. `root`, `cube` and `point` are all always fully present. `cubes[]` (cube_item_id ascending) is the single source of cube order: `points[i].cubes[j]` / `points[i].steps[j]` belong to `cubes[j]` (no separate cubeOrder field). Each point is ONE real price_at (newest in its bucket). `cubes[j]` is null only when that cube has no row at that price_at; the price floor 1e-06 is a REAL price and is never nulled. steps: D=DISCOVERY / C=CHANGE / -=no row.",
+    "root": ["itemId", "itemName", "granularityMinutes", "days", "startDate", "endDate", "cubes", "points"],
+    "cube": ["cubeItemId", "cubeName"],
+    "point": ["date", "cubes", "steps"]
   }
 }

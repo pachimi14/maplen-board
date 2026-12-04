@@ -626,3 +626,207 @@ def test_price_history_is_read_only_and_makes_no_upstream_call(_env: Path) -> No
         app_module.app.state.latest_cache = app_module._build_latest_cache()
     assert response.status_code == 200
     assert snapshot() == before
+
+
+# --- IMPL_PLAN_SH52: /sf-history/discovery/cube-price-history ----------------
+
+_CUBE_IDS = (2711000, 2730000, 5062009, 5062010, 5062500, 5062503)
+
+
+def _seed_cube_price_history(
+    db_path: Path,
+    item_id: int,
+    *,
+    ticks: int,
+    price_for=None,
+    cubes: tuple[int, ...] = _CUBE_IDS,
+    start: datetime = datetime(2026, 11, 30, 10, 19, tzinfo=timezone.utc),
+) -> None:
+    """Real poll shape: per 5-min tick two 1-minute rows, one per cube."""
+    rng = random.Random(52)
+    if price_for is None:
+        price_for = lambda cube, n: rng.uniform(1000.0, 40000.0)  # noqa: E731
+    per_cube: dict[int, list[dict[str, Any]]] = {c: [] for c in cubes}
+    n = 0
+    for tick in range(ticks):
+        base = start + timedelta(minutes=5 * tick)
+        for offset in (-1, 0):
+            at = (base + timedelta(minutes=offset)).strftime(_PH_FMT)
+            end = (base + timedelta(minutes=offset + 1)).strftime(_PH_FMT)
+            for cube in cubes:
+                per_cube[cube].append(
+                    {"priceAt": at, "endAt": end, "price": price_for(cube, n),
+                     "step": "STEP_TYPE_DISCOVERY" if cube in (5062010, 5062503) else "STEP_TYPE_CHANGE"}
+                )
+            n += 1
+    conn = db.connect(db_path)
+    for cube, points in per_cube.items():
+        db.upsert_discovery_cube_price_points(conn, item_id, cube, points, "2026-12-04T00:00:00Z")
+    conn.close()
+
+
+def _cube_history(**kwargs: Any) -> Any:
+    response = app_module.discovery_cube_price_history(_request(), **kwargs)
+    return response, json.loads(response.body)
+
+
+def test_cube_history_root_cube_and_point_keys_match_contract(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    _seed_cube_price_history(_env, 1113306, ticks=40)
+    response, body = _cube_history(itemId="1113306")
+    spec = CONTRACT["discoveryCubePriceHistory"]
+    assert response.status_code == 200
+    assert set(body.keys()) == set(spec["root"])
+    assert [c["cubeItemId"] for c in body["cubes"]] == list(_CUBE_IDS)
+    assert [c["cubeName"] for c in body["cubes"]] == [
+        "Occult Cube", "Bonus Occult Cube", "Red Cube", "Black Cube", "Bonus Potential Cube", "White Cube"
+    ]
+    for cube in body["cubes"]:
+        assert set(cube.keys()) == set(spec["cube"])
+    assert body["points"]
+    for point in body["points"]:
+        assert set(point.keys()) == set(spec["point"])
+        assert len(point["cubes"]) == len(body["cubes"]) == 6
+        assert len(point["steps"]) == 6
+    assert body["granularityMinutes"] == 15
+    assert body["days"] == 14
+    assert body["startDate"] == body["points"][0]["date"]
+    assert body["endDate"] == body["points"][-1]["date"]
+
+
+def test_cube_history_same_point_count_as_the_sf_route_and_size_on_a_4_day_fixture(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    _seed_price_history(_env, 1113306, ticks=1083)
+    _seed_cube_price_history(_env, 1113306, ticks=1083)  # 6 cubes x 2166 times
+    _, sf_body = _price_history(itemId="1113306")
+    response, body = _cube_history(itemId="1113306")
+    assert len(body["points"]) == len(sf_body["points"])
+    import gzip
+
+    identity = len(response.body)
+    gz = len(gzip.compress(response.body))
+    print("cube 15min payload bytes: identity", identity, "gzip", gz, "points", len(body["points"]))
+    assert identity <= 100 * 1024
+    assert gz <= 50 * 1024
+
+
+def test_cube_history_keeps_the_floor_and_marks_missing_as_null(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    _seed_cube_price_history(_env, 1113306, ticks=20, price_for=lambda c, n: 1e-06 if c == 2711000 else 123.456)
+    _, body = _cube_history(itemId="1113306", granularityMinutes="5")
+    last = body["points"][-1]
+    assert last["cubes"][0] == 1e-06  # floor is a real number, never null
+    assert last["cubes"][2] == 123.456
+    assert sum(point["cubes"].count(1e-06) for point in body["points"]) > 0
+    assert all(value is not None for point in body["points"] for value in point["cubes"])
+
+
+def test_cube_history_steps_and_null_for_a_cube_without_a_row(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    conn = db.connect(_env)
+    t = "2026-12-01T00:10:00Z"
+    t0 = "2026-12-01T00:05:00Z"
+    db.upsert_discovery_cube_price_points(conn, 1113306, 2711000, [{"priceAt": t, "endAt": t, "price": 5.0, "step": "STEP_TYPE_DISCOVERY"}], "x")
+    db.upsert_discovery_cube_price_points(conn, 1113306, 5062009, [{"priceAt": t, "endAt": t, "price": 7.0, "step": "STEP_TYPE_CHANGE"}], "x")
+    db.upsert_discovery_cube_price_points(conn, 1113306, 5062503, [{"priceAt": t0, "endAt": t0, "price": 9.0, "step": "STEP_TYPE_CHANGE"}], "x")
+    conn.close()
+    _, body = _cube_history(itemId="1113306", granularityMinutes="5")
+    assert [c["cubeItemId"] for c in body["cubes"]] == [2711000, 5062009, 5062503]
+    first, second = body["points"]
+    assert second["date"] == t
+    assert second["cubes"] == [5.0, 7.0, None]
+    assert second["steps"] == "DC-"
+    assert first["date"] == t0
+    assert first["cubes"] == [None, None, 9.0]
+    assert first["steps"] == "--C"
+
+
+def test_cube_history_never_mixes_times_across_cubes(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    conn = db.connect(_env)
+    t1, t2 = "2026-12-01T00:10:00Z", "2026-12-01T00:14:00Z"
+    db.upsert_discovery_cube_price_points(conn, 1113306, 2711000, [{"priceAt": t1, "endAt": t1, "price": 111.0, "step": "STEP_TYPE_DISCOVERY"}], "x")
+    db.upsert_discovery_cube_price_points(conn, 1113306, 2730000, [{"priceAt": t2, "endAt": t2, "price": 222.0, "step": "STEP_TYPE_DISCOVERY"}], "x")
+    conn.close()
+    _, body = _cube_history(itemId="1113306")
+    (point,) = body["points"]
+    assert point["date"] == t2
+    assert point["cubes"] == [None, 222.0]
+
+
+def test_cube_history_item_without_cube_rows_is_empty_200(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    response, body = _cube_history(itemId="1113306")
+    assert response.status_code == 200
+    assert body["cubes"] == [] and body["points"] == []
+    assert body["startDate"] is None and body["endDate"] is None
+
+
+def test_cube_history_inactive_group_is_404_with_the_sf_route_wording(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1004811, is_active=False, equip_part_type="CAP")
+    _seed_group(_env, representative_item_id=1113306, is_active=True, equip_part_type="RING")
+    _seed_cube_price_history(_env, 1004811, ticks=10)
+    _seed_cube_price_history(_env, 1113306, ticks=10)
+    response, _ = _cube_history(itemId="1004811")
+    assert response.status_code == 404
+    assert response.body.decode().count("itemId 1004811 is not currently monitored") == 1
+    response, body = _cube_history(itemId="1113306")
+    assert response.status_code == 200
+    assert body["points"]
+
+
+def test_cube_history_unknown_item_is_404_and_missing_item_is_400(_env: Path) -> None:
+    response, _ = _cube_history(itemId="999999")
+    assert response.status_code == 404
+    assert "unknown discovery itemId 999999" in response.body.decode()
+    response, _ = _cube_history()
+    assert response.status_code == 400
+    response, _ = _cube_history(itemId="abc")
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"granularityMinutes": "10"},
+        {"granularityMinutes": "7"},
+        {"granularityMinutes": "x"},
+        {"days": "0"},
+        {"days": "181"},
+        {"days": "-3"},
+        {"days": "x"},
+    ],
+)
+def test_cube_history_rejects_out_of_range_params(_env: Path, kwargs: dict[str, str]) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    response, _ = _cube_history(itemId="1113306", **kwargs)
+    assert response.status_code == 400
+
+
+def test_cube_history_is_read_only_and_makes_no_upstream_call(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    _seed_cube_price_history(_env, 1113306, ticks=30)
+
+    def snapshot() -> list[Any]:
+        conn = db.connect(_env)
+        try:
+            return [
+                conn.execute(f"SELECT * FROM {table} ORDER BY 1, 2, 3").fetchall()
+                for table in ("sf_discovery_cube_price_history", "sf_discovery_monitored_groups")
+            ]
+        finally:
+            conn.close()
+
+    before = snapshot()
+
+    class ExplodingCache:
+        def get(self, *_args: Any, **_kwargs: Any) -> Any:
+            raise AssertionError("cube-price-history must not touch the upstream cache")
+
+    app_module.app.state.latest_cache = ExplodingCache()
+    try:
+        response, _ = _cube_history(itemId="1113306", granularityMinutes="5", days="180")
+    finally:
+        app_module.app.state.latest_cache = app_module._build_latest_cache()
+    assert response.status_code == 200
+    assert snapshot() == before

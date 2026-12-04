@@ -1016,3 +1016,94 @@ def discovery_price_history(
         },
         request,
     )
+
+
+@app.get("/sf-history/discovery/cube-price-history")
+def discovery_cube_price_history(
+    request: Request,
+    itemId: str | None = None,
+    granularityMinutes: str | None = None,
+    days: str | None = None,
+) -> JSONResponse:
+    """IMPL_PLAN_SH52: the 5-minute-poll CUBE price history of one monitored
+    representative (`sf_discovery_cube_price_history`), as cross-cube
+    snapshots in the `points[{date, cubes[], steps}]` shape the frontend's
+    existing `buildCubeSeries` consumes unchanged.
+
+    READ-ONLY and zero upstream requests (DB SELECTs only). Validation and
+    errors mirror `/sf-history/discovery/price-history` above (same
+    allow-list / ranges / 404 texts, including the `is_active = 1` gate).
+
+    * `cubes[]` is the order of truth (cube_item_id ascending); `points[i].cubes[j]`
+      and `points[i].steps[j]` belong to `cubes[j]`.
+    * `null` only when that cube has no row at that `price_at`. The price floor
+      (`discovery.PRICE_FLOOR`) is a REAL price and is returned as the number it is.
+    * `steps` is one char per cube: 'D' DISCOVERY / 'C' CHANGE / '-' no row.
+    * `cubes[].cubeName` is `discovery.cube_display_name`.
+    """
+    item_id, error_response = _parse_item_id(itemId, request)
+    if error_response is not None:
+        return error_response
+
+    granularity = discovery.PRICE_HISTORY_DEFAULT_GRANULARITY
+    if granularityMinutes is not None and granularityMinutes.strip():
+        try:
+            granularity = int(granularityMinutes)
+        except ValueError:
+            return _error("granularityMinutes must be an integer", request, status_code=400)
+        if granularity not in discovery.PRICE_HISTORY_GRANULARITIES:
+            allowed = ", ".join(str(value) for value in discovery.PRICE_HISTORY_GRANULARITIES)
+            return _error(f"granularityMinutes must be one of: {allowed}", request, status_code=400)
+
+    window_days = discovery.PRICE_HISTORY_DEFAULT_DAYS
+    if days is not None and days.strip():
+        try:
+            window_days = int(days)
+        except ValueError:
+            return _error("days must be an integer", request, status_code=400)
+        if not (1 <= window_days <= discovery.PRICE_HISTORY_MAX_DAYS):
+            return _error(
+                f"days must be between 1 and {discovery.PRICE_HISTORY_MAX_DAYS}", request, status_code=400
+            )
+
+    conn = db.connect(_db_path())
+    try:
+        group = db.get_discovery_monitored_group(conn, item_id)
+        if group is None:
+            return _error(f"unknown discovery itemId {item_id}", request, status_code=404)
+        if not group["isActive"]:
+            return _error(f"itemId {item_id} is not currently monitored", request, status_code=404)
+        history = db.discovery_cube_price_history_for_item(
+            conn, item_id, days=window_days, granularity_minutes=granularity
+        )
+    finally:
+        conn.close()
+
+    cube_item_ids = history["cubeItemIds"]
+    points = []
+    for snapshot in history["points"]:
+        row = snapshot["cubes"]
+        prices: list[float | None] = []
+        steps: list[str] = []
+        for cube_item_id in cube_item_ids:
+            cell = row.get(cube_item_id)
+            prices.append(cell[0] if cell else None)
+            steps.append(discovery.step_code(cell[1]) if cell else discovery.STEP_CODE_MISSING)
+        points.append({"date": snapshot["priceAt"], "cubes": prices, "steps": "".join(steps)})
+
+    return _json(
+        {
+            "itemId": item_id,
+            "itemName": group["itemName"],
+            "granularityMinutes": granularity,
+            "days": window_days,
+            "startDate": points[0]["date"] if points else None,
+            "endDate": points[-1]["date"] if points else None,
+            "cubes": [
+                {"cubeItemId": cube_item_id, "cubeName": discovery.cube_display_name(cube_item_id)}
+                for cube_item_id in cube_item_ids
+            ],
+            "points": points,
+        },
+        request,
+    )

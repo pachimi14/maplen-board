@@ -717,3 +717,108 @@ def test_select_bucket_representatives_is_pure_and_newest() -> None:
     ats = ["2026-12-01T00:01:00Z", "2026-12-01T00:14:00Z", "2026-12-01T00:15:00Z", "2026-12-01T00:29:00Z"]
     assert discovery.select_bucket_representatives(ats, 15) == ["2026-12-01T00:14:00Z", "2026-12-01T00:29:00Z"]
     assert discovery.select_bucket_representatives(ats, 5) == ats
+
+
+# --- IMPL_PLAN_SH52: discovery_cube_price_history_for_item --------------------
+
+_CUBES = (2711000, 2730000, 5062009, 5062010, 5062500, 5062503)
+
+
+def _seed_cube_history(
+    conn,
+    item_id: int,
+    *,
+    ticks: int,
+    start: datetime = _T0,
+    cubes: tuple[int, ...] = _CUBES,
+    price_for=lambda cube, n: 100.0 + cube % 1000,
+    step_for=lambda cube, n: "STEP_TYPE_DISCOVERY",
+) -> list[str]:
+    """Real poll shape: every 5 minutes two 1-minute rows, one per cube."""
+    price_ats: list[str] = []
+    per_cube: dict[int, list[dict]] = {c: [] for c in cubes}
+    n = 0
+    for tick in range(ticks):
+        base = start + timedelta(minutes=5 * tick)
+        for offset in (-1, 0):
+            at = (base + timedelta(minutes=offset)).strftime(_FMT)
+            end = (base + timedelta(minutes=offset + 1)).strftime(_FMT)
+            price_ats.append(at)
+            for cube in cubes:
+                per_cube[cube].append({"priceAt": at, "endAt": end, "price": price_for(cube, n), "step": step_for(cube, n)})
+            n += 1
+    for cube, points in per_cube.items():
+        db.upsert_discovery_cube_price_points(conn, item_id, cube, points, "2026-12-04T00:00:00Z")
+    return price_ats
+
+
+def test_cube_history_points_per_granularity_on_a_4_day_fixture(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    _seed_cube_history(conn, 1113306, ticks=1083)  # 6 cubes x 2166 times
+    counts = {
+        g: len(db.discovery_cube_price_history_for_item(conn, 1113306, days=14, granularity_minutes=g)["points"])
+        for g in (5, 15, 60)
+    }
+    assert counts[5] >= 900 and counts[15] >= 300 and counts[60] >= 80
+    assert counts[5] > counts[15] > counts[60]
+    result = db.discovery_cube_price_history_for_item(conn, 1113306, days=14, granularity_minutes=15)
+    assert result["cubeItemIds"] == list(_CUBES)
+
+
+def test_cube_history_representative_is_a_real_newest_price_at(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    price_ats = set(_seed_cube_history(conn, 1113306, ticks=60))
+    points = db.discovery_cube_price_history_for_item(conn, 1113306, days=14, granularity_minutes=15)["points"]
+    assert points
+    assert all(point["priceAt"] in price_ats for point in points)
+    assert [p["priceAt"] for p in points] == sorted(p["priceAt"] for p in points)
+
+
+def test_cube_history_never_mixes_times_across_cubes(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    t1, t2 = "2026-12-01T00:10:00Z", "2026-12-01T00:14:00Z"
+    db.upsert_discovery_cube_price_points(conn, 5, 2711000, [{"priceAt": t1, "endAt": t1, "price": 111.0, "step": "STEP_TYPE_DISCOVERY"}], "x")
+    db.upsert_discovery_cube_price_points(conn, 5, 5062009, [{"priceAt": t2, "endAt": t2, "price": 222.0, "step": "STEP_TYPE_DISCOVERY"}], "x")
+    result = db.discovery_cube_price_history_for_item(conn, 5, days=14, granularity_minutes=15)
+    (point,) = result["points"]
+    assert point["priceAt"] == t2
+    assert point["cubes"] == {5062009: (222.0, "STEP_TYPE_DISCOVERY")}  # t1's 111.0 must not leak
+    assert result["cubeItemIds"] == [2711000, 5062009]
+
+
+def test_cube_history_keeps_the_floor_value(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    _seed_cube_history(conn, 7, ticks=5, price_for=lambda cube, n: 1e-06 if cube == 2711000 else 50.0)
+    points = db.discovery_cube_price_history_for_item(conn, 7, days=14, granularity_minutes=5)["points"]
+    assert points[-1]["cubes"][2711000][0] == 1e-06
+
+
+def test_cube_history_window_is_anchored_on_the_items_newest_row(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    _seed_cube_history(conn, 9, ticks=1083)
+    all_points = db.discovery_cube_price_history_for_item(conn, 9, days=180, granularity_minutes=60)["points"]
+    two_days = db.discovery_cube_price_history_for_item(conn, 9, days=2, granularity_minutes=60)["points"]
+    assert 0 < len(two_days) < len(all_points)
+    assert two_days[-1]["priceAt"] == all_points[-1]["priceAt"]
+
+
+def test_cube_history_cube_ids_only_list_cubes_with_a_row_in_the_window(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    _seed_cube_history(conn, 3, ticks=3, cubes=(5062503, 2711000))
+    # an old-only cube, > 14 days before the item's newest row
+    old = "2026-11-01T00:00:00Z"
+    db.upsert_discovery_cube_price_points(conn, 3, 5062010, [{"priceAt": old, "endAt": old, "price": 9.0, "step": "STEP_TYPE_CHANGE"}], "x")
+    result = db.discovery_cube_price_history_for_item(conn, 3, days=14, granularity_minutes=5)
+    assert result["cubeItemIds"] == [2711000, 5062503]
+
+
+def test_cube_history_unknown_item_is_empty(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "x.sqlite")
+    db.apply_schema(conn)
+    assert db.discovery_cube_price_history_for_item(conn, 1, days=14, granularity_minutes=15) == {"cubeItemIds": [], "points": []}
