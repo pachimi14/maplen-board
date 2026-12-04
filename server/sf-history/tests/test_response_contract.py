@@ -269,3 +269,37 @@ def test_cube_prices_point_keys_cover_the_full_contract(
         assert seen_keys == contract_point_keys, f"contract point keys never observed: {contract_point_keys - seen_keys}"
     finally:
         app_module.app.state.latest_cache = app_module._build_latest_cache()
+
+
+def test_discovery_price_history_keys_match_contract(_env: Path) -> None:
+    """IMPL_PLAN_SH51: `contract/response_fields.json`'s `discoveryPriceHistory`
+    section, both directions (extra key -> fails; listed-but-missing -> fails)."""
+    conn = db.connect(_env)
+    db.upsert_discovery_monitored_group(
+        conn,
+        representative_item_id=1113306,
+        item_name="Endless Terror",
+        equip_level_type="RANGE_200_TO_209",
+        equip_type="BOSS_ARCANE_UMBRA_SET",
+        equip_part_type="RING",
+        alias_item_ids=[1113306],
+        aliases=[{"itemId": 1113306, "itemName": "Endless Terror"}],
+        steps_consistent=True,
+        is_active=True,
+        now="2026-12-01T00:00:00Z",
+    )
+    at = "2026-12-01T00:10:00Z"
+    for upgrade in range(25):
+        db.upsert_discovery_price_points(
+            conn, 1113306, upgrade,
+            [{"priceAt": at, "endAt": at, "price": 1e-06 if upgrade > 20 else 10.0, "step": "STEP_TYPE_DISCOVERY"}],
+            "2026-12-01T00:10:00Z",
+        )
+    conn.close()
+
+    response = app_module.discovery_price_history(_request(), itemId="1113306")
+    body = json.loads(response.body)
+    assert set(body.keys()) == set(CONTRACT["discoveryPriceHistory"]["root"])
+    assert body["points"]
+    for point in body["points"]:
+        assert set(point.keys()) == set(CONTRACT["discoveryPriceHistory"]["point"])

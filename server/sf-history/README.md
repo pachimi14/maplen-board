@@ -136,6 +136,11 @@ GET /sf-history/prices?itemId=        4h series, up to 150 days, 22-wide prices[
 GET /sf-history/latest?itemId=        current price (IMPL_PLAN_SH23: official Open API `dynamicprice` when
                                        `MSU_OPEN_API_KEY` is configured, else the legacy `enhance-price/latest` --
                                        same response shape either way; TTL default 300s, no historical fallback)
+GET /sf-history/discovery/price-history?itemId=&granularityMinutes=15&days=14
+                                      IMPL_PLAN_SH51: 5-min-poll price history of a DISCOVERY (new-equipment)
+                                       representative, `points[{date, prices[25], steps}]` (same shape as `prices`;
+                                       one real price_at per point, floor 1e-06 kept as a number). granularity in
+                                       {5,15,60}, days 1..180 (else 400). DB reads only, no upstream request.
 ```
 
 `itemId` must be one of `data/sf_history_items.json`'s **representative**

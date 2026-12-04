@@ -414,3 +414,201 @@ def test_discovery_routes_never_touch_the_latest_cache(_env: Path) -> None:
         app_module.discovery_recent(_request())
     finally:
         app_module.app.state.latest_cache = app_module._build_latest_cache()
+
+
+# --- IMPL_PLAN_SH51: /sf-history/discovery/price-history ---------------------
+
+import random  # noqa: E402
+
+_PH_FMT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def _seed_price_history(
+    db_path: Path,
+    item_id: int,
+    *,
+    ticks: int,
+    price_for=None,
+    start: datetime = datetime(2026, 11, 30, 10, 19, tzinfo=timezone.utc),
+) -> None:
+    """Real poll shape: per 5-min tick two 1-minute rows, 25 bands."""
+    rng = random.Random(51)
+    if price_for is None:
+        # full-precision floats (worst case for JSON size), like the real feed
+        price_for = lambda upgrade, n: rng.uniform(1000.0, 20000.0) * (upgrade + 1)  # noqa: E731
+    per_band: dict[int, list[dict[str, Any]]] = {u: [] for u in range(25)}
+    n = 0
+    for tick in range(ticks):
+        base = start + timedelta(minutes=5 * tick)
+        for offset in (-1, 0):
+            at = (base + timedelta(minutes=offset)).strftime(_PH_FMT)
+            end = (base + timedelta(minutes=offset + 1)).strftime(_PH_FMT)
+            for upgrade in range(25):
+                per_band[upgrade].append(
+                    {
+                        "priceAt": at,
+                        "endAt": end,
+                        "price": price_for(upgrade, n),
+                        "step": "STEP_TYPE_DISCOVERY" if upgrade >= 22 else "STEP_TYPE_CHANGE",
+                    }
+                )
+            n += 1
+    conn = db.connect(db_path)
+    for upgrade, points in per_band.items():
+        db.upsert_discovery_price_points(conn, item_id, upgrade, points, "2026-12-04T00:00:00Z")
+    conn.close()
+
+
+def _price_history(**kwargs: Any) -> Any:
+    response = app_module.discovery_price_history(_request(), **kwargs)
+    return response, json.loads(response.body)
+
+
+def test_price_history_root_and_point_keys_match_contract(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    _seed_price_history(_env, 1113306, ticks=40)
+    response, body = _price_history(itemId="1113306")
+    assert response.status_code == 200
+    assert set(body.keys()) == set(CONTRACT["discoveryPriceHistory"]["root"])
+    assert body["points"]
+    for point in body["points"]:
+        assert set(point.keys()) == set(CONTRACT["discoveryPriceHistory"]["point"])
+        assert len(point["prices"]) == 25
+        assert len(point["steps"]) == 25
+    assert body["granularityMinutes"] == 15
+    assert body["days"] == 14
+    assert body["upgradeCount"] == 25
+    assert body["startDate"] == body["points"][0]["date"]
+    assert body["endDate"] == body["points"][-1]["date"]
+
+
+def test_price_history_point_counts_and_size_on_a_4_day_fixture(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    _seed_price_history(_env, 1113306, ticks=1083)  # 25 bands x 2166 times
+    counts = {}
+    for granularity in (5, 15, 60):
+        response, body = _price_history(itemId="1113306", granularityMinutes=str(granularity))
+        counts[granularity] = len(body["points"])
+        if granularity == 15:
+            size_bytes = len(response.body)  # the bytes actually sent
+            print("15min payload bytes:", size_bytes)
+            assert size_bytes <= 200 * 1024
+    assert counts[15] >= 300
+    assert counts[60] >= 80
+    assert counts[5] >= 900
+
+
+def test_price_history_keeps_the_floor_and_marks_missing_as_null(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    _seed_price_history(
+        _env, 1113306, ticks=20, price_for=lambda u, n: 1e-06 if u >= 5 else 123.456
+    )
+    _, body = _price_history(itemId="1113306", granularityMinutes="5")
+    last = body["points"][-1]
+    assert last["prices"][10] == 1e-06  # floor is a real number, never null
+    assert last["prices"][0] == 123.456
+    assert any(1e-06 in point["prices"] for point in body["points"])
+    assert all(value is not None for point in body["points"] for value in point["prices"])
+
+
+def test_price_history_steps_and_null_for_a_band_without_a_row(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    conn = db.connect(_env)
+    t = "2026-12-01T00:10:00Z"
+    db.upsert_discovery_price_points(conn, 1113306, 0, [{"priceAt": t, "endAt": t, "price": 5.0, "step": "STEP_TYPE_DISCOVERY"}], "x")
+    db.upsert_discovery_price_points(conn, 1113306, 2, [{"priceAt": t, "endAt": t, "price": 7.0, "step": "STEP_TYPE_CHANGE"}], "x")
+    conn.close()
+    _, body = _price_history(itemId="1113306")
+    (point,) = body["points"]
+    assert point["date"] == t
+    assert point["prices"][:3] == [5.0, None, 7.0]
+    assert point["steps"] == "D-C" + "-" * 22
+
+
+def test_price_history_never_mixes_times_across_bands(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    conn = db.connect(_env)
+    t1, t2 = "2026-12-01T00:10:00Z", "2026-12-01T00:14:00Z"
+    db.upsert_discovery_price_points(conn, 1113306, 0, [{"priceAt": t1, "endAt": t1, "price": 111.0, "step": "STEP_TYPE_DISCOVERY"}], "x")
+    db.upsert_discovery_price_points(conn, 1113306, 1, [{"priceAt": t2, "endAt": t2, "price": 222.0, "step": "STEP_TYPE_DISCOVERY"}], "x")
+    conn.close()
+    _, body = _price_history(itemId="1113306")
+    (point,) = body["points"]
+    assert point["date"] == t2
+    assert point["prices"][0] is None  # t1's 111.0 must not leak into t2's snapshot
+    assert point["prices"][1] == 222.0
+
+
+@pytest.mark.parametrize("top_band,expected", [(21, 22), (22, 23), (None, None)])
+def test_price_history_max_star_is_data_derived(_env: Path, top_band: int | None, expected: int | None) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    _seed_price_history(
+        _env, 1113306, ticks=5,
+        price_for=lambda u, n: 500.0 if (top_band is not None and u <= top_band) else 1e-06,
+    )
+    _, body = _price_history(itemId="1113306")
+    assert body["maxStar"] == expected
+
+
+def test_price_history_served_for_an_inactive_group(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306, is_active=False)
+    _seed_price_history(_env, 1113306, ticks=10)
+    response, body = _price_history(itemId="1113306")
+    assert response.status_code == 200
+    assert body["points"]
+
+
+def test_price_history_unknown_item_is_404_and_missing_item_is_400(_env: Path) -> None:
+    response, _ = _price_history(itemId="999")
+    assert response.status_code == 404
+    response, _ = _price_history()
+    assert response.status_code == 400
+    response, _ = _price_history(itemId="abc")
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"granularityMinutes": "10"},
+        {"granularityMinutes": "0"},
+        {"granularityMinutes": "x"},
+        {"days": "0"},
+        {"days": "181"},
+        {"days": "-3"},
+        {"days": "x"},
+    ],
+)
+def test_price_history_rejects_out_of_range_params(_env: Path, kwargs: dict[str, str]) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    response, _ = _price_history(itemId="1113306", **kwargs)
+    assert response.status_code == 400
+
+
+def test_price_history_is_read_only_and_makes_no_upstream_call(_env: Path) -> None:
+    _seed_group(_env, representative_item_id=1113306)
+    _seed_price_history(_env, 1113306, ticks=30)
+
+    def snapshot() -> list[Any]:
+        conn = db.connect(_env)
+        try:
+            return [
+                conn.execute(f"SELECT * FROM {table} ORDER BY 1, 2, 3").fetchall()
+                for table in ("sf_discovery_price_history", "sf_discovery_monitored_groups")
+            ]
+        finally:
+            conn.close()
+
+    before = snapshot()
+
+    class ExplodingCache:
+        def get(self, *_args: Any, **_kwargs: Any) -> Any:
+            raise AssertionError("price-history must not touch the upstream cache")
+
+    app_module.app.state.latest_cache = ExplodingCache()
+    try:
+        response, _ = _price_history(itemId="1113306", granularityMinutes="5", days="180")
+    finally:
+        app_module.app.state.latest_cache = app_module._build_latest_cache()
+    assert response.status_code == 200
+    assert snapshot() == before
