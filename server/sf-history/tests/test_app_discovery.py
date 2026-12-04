@@ -550,12 +550,26 @@ def test_price_history_max_star_is_data_derived(_env: Path, top_band: int | None
     assert body["maxStar"] == expected
 
 
-def test_price_history_served_for_an_inactive_group(_env: Path) -> None:
-    _seed_group(_env, representative_item_id=1113306, is_active=False)
+def test_price_history_inactive_group_is_404_but_other_discovery_routes_still_serve_it(_env: Path) -> None:
+    """IMPL_PLAN_SH51 §11 (supersedes §3's "is_active = 0 also served"): only
+    `is_active = 1` is served by price-history; the sibling routes keep
+    serving a recently deactivated group (their own 30-day promise)."""
+    _seed_group(_env, representative_item_id=1004811, is_active=False, equip_part_type="CAP")
+    _seed_group(_env, representative_item_id=1113306, is_active=True, equip_part_type="RING")
+    _seed_price_history(_env, 1004811, ticks=10)
     _seed_price_history(_env, 1113306, ticks=10)
+
+    response, body = _price_history(itemId="1004811")
+    assert response.status_code == 404
+    assert "not currently monitored" in response.body.decode()
+    assert "unknown discovery itemId" not in response.body.decode()
+
     response, body = _price_history(itemId="1113306")
     assert response.status_code == 200
     assert body["points"]
+
+    prices_response = app_module.discovery_prices(_request(), itemId="1004811")
+    assert prices_response.status_code == 200
 
 
 def test_price_history_unknown_item_is_404_and_missing_item_is_400(_env: Path) -> None:

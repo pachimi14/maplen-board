@@ -946,7 +946,7 @@ def discovery_price_history(
     * `steps` is one char per band: 'D' DISCOVERY / 'C' CHANGE / '-' no row.
     * `maxStar` is data-derived (see `db.discovery_max_star_for_item`).
     * Representative itemId only (404 otherwise, like `/discovery/prices`);
-      an item with `is_active = 0` is served as long as rows remain.
+      `is_active = 0` (polling stopped) is also 404 (IMPL_PLAN_SH51 §11).
     """
     item_id, error_response = _parse_item_id(itemId, request)
     if error_response is not None:
@@ -978,6 +978,12 @@ def discovery_price_history(
         group = db.get_discovery_monitored_group(conn, item_id)
         if group is None:
             return _error(f"unknown discovery itemId {item_id}", request, status_code=404)
+        # IMPL_PLAN_SH51 §11: only currently-polled equipment (`is_active = 1`)
+        # is served here -- NOT the other /discovery/* routes, which keep the
+        # "stays listed for 30 days after settling" promise. Not a secret
+        # (no auth); it only keeps stale, stopped records out.
+        if not group["isActive"]:
+            return _error(f"itemId {item_id} is not currently monitored", request, status_code=404)
         snapshots = db.discovery_price_history_for_item(
             conn, item_id, days=window_days, granularity_minutes=granularity
         )
