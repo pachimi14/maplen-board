@@ -751,10 +751,10 @@
     },
     "projection": {
       "title": "Si nadie mejora",
-      "note": "Baja un 1 % cada minuto (semivida de unos 69 min). Si alguien mejora, el precio sube, así que el precio real puede quedar por encima de esta línea, pero nunca por debajo.",
-      "unavailable": "Este rango incluye precios ya formados, por lo que no se muestra ninguna bajada.",
+      "note": "Baja un 1 % cada minuto (semivida de unos 69 min). Si alguien mejora, el precio sube, así que el precio real puede quedar por encima de esta línea. Cuanto menor es el precio, más rápido baja en realidad.",
+      "unavailable": "Este rango incluye precios ya formados, por lo que no se muestra la línea de bajada (solo aparece en rangos donde todos los precios siguen en formación).",
       "after": "Dentro de {{hours}} h",
-      "toFloor": "Llega al mínimo de 0,000001 el {{timestamp}}"
+      "toFloor": "Llega al mínimo de 0,000001 hacia el {{timestamp}} (en realidad puede llegar antes)"
     },
     "prices": {
       "star": "Estrella",

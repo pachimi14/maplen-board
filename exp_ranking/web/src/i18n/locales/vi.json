@@ -751,10 +751,10 @@
     },
     "projection": {
       "title": "Nếu không ai cường hóa",
-      "note": "Giảm 1% mỗi phút (chu kỳ bán rã khoảng 69 phút). Nếu có ai cường hóa, giá sẽ tăng lên, nên giá thực tế có thể cao hơn đường này nhưng không bao giờ thấp hơn.",
-      "unavailable": "Khoảng này có giá đã hình thành xong nên không hiển thị mức giảm.",
+      "note": "Giảm 1% mỗi phút (chu kỳ bán rã khoảng 69 phút). Nếu có ai cường hóa, giá sẽ tăng lên, nên giá thực tế có thể cao hơn đường này. Giá càng nhỏ thì thực tế càng giảm nhanh hơn mức này.",
+      "unavailable": "Khoảng này có giá đã hình thành xong nên không hiển thị đường giảm (chỉ hiển thị với khoảng mà mọi giá đều đang hình thành).",
       "after": "Sau {{hours}} giờ",
-      "toFloor": "Chạm mức sàn 0.000001 vào {{timestamp}}"
+      "toFloor": "Chạm mức sàn 0.000001 vào khoảng {{timestamp}} (thực tế có thể sớm hơn)"
     },
     "prices": {
       "star": "Sao",

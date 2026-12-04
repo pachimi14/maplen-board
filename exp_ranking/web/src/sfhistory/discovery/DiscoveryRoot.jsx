@@ -33,7 +33,7 @@ import "../sfhistory.css";
 // and the curve's colour (distinct from the measured cyan line).
 const PROJECTION_HORIZON_MINUTES = 360;
 const PROJECTION_DEFAULT_STEP_MINUTES = 15;
-const PROJECTION_HOURS = [1, 3, 6, 12, 24];
+const PROJECTION_HOURS = [1, 3, 6];
 const PROJECTION_COLOR = "#fbbf24";
 
 /** The "if nobody enhances" curve for one section: the main series with

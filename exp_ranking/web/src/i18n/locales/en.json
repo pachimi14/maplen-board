@@ -751,10 +751,10 @@
     },
     "projection": {
       "title": "If nobody enhances",
-      "note": "Falls 1% every minute (half-life about 69 min). If anyone enhances, the price goes up, so the real price can end up higher than this line, but never lower.",
-      "unavailable": "This range includes already-formed prices, so no decline is shown for it.",
+      "note": "Falls 1% every minute (half-life about 69 min). If anyone enhances, the price goes up, so the real price can end up above this line. The smaller the price gets, the faster it actually falls.",
+      "unavailable": "This range includes already-formed prices, so no decline line is shown (it appears only for ranges where every price is still forming).",
       "after": "After {{hours}} h",
-      "toFloor": "Reaches the floor of 0.000001 at {{timestamp}}"
+      "toFloor": "Reaches the floor of 0.000001 around {{timestamp}} (it can actually get there sooner)"
     },
     "prices": {
       "star": "Star",
