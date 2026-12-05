@@ -703,13 +703,9 @@
       "empty": "沒有可顯示的資料"
     },
     "formingBands": {
-      "range": "☆{{start}}–{{end}}",
-      "rangeSingle": "☆{{star}}",
       "note": "尚在價格形成中：{{ranges}}"
     },
     "filledBands": {
-      "range": "☆{{start}}–{{end}}",
-      "rangeSingle": "☆{{star}}",
       "note": "{{range}} 直到 {{until}} 前仍在價格形成中"
     },
     "heatmap": {

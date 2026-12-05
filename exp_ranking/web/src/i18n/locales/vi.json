@@ -703,13 +703,9 @@
       "empty": "Không có dữ liệu để hiển thị"
     },
     "formingBands": {
-      "range": "☆{{start}}–{{end}}",
-      "rangeSingle": "☆{{star}}",
       "note": "Vẫn đang hình thành giá: {{ranges}}"
     },
     "filledBands": {
-      "range": "☆{{start}}–{{end}}",
-      "rangeSingle": "☆{{star}}",
       "note": "{{range}} vẫn đang hình thành giá đến {{until}}"
     },
     "heatmap": {

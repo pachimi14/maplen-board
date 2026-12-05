@@ -6,7 +6,7 @@ import { setDashboardThemeColor, setDashboardThemeDepth } from "../taskManager/d
 import { sfHistorySource } from "./integrations/sfHistorySource.js";
 import { DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, selectInitialItem } from "./domain/series.js";
 import { buildScreenModel, isRangeReady } from "./domain/viewModel.js";
-import { formatFormingBandRanges, formatTooltipDate, groupFilledBands } from "./domain/format.js";
+import { formatBandRange, formatFormingBandRanges, formatTooltipDate, groupFilledBands } from "./domain/format.js";
 import { guessPrefetchItemId, resolveCarriedSelection } from "./domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "./selectionStore.js";
 import SfHistoryTabs from "./SfHistoryTabs.jsx";
@@ -214,11 +214,7 @@ export default function SfHistoryRoot() {
   // decides words" split `describeCurrentPercentile`/`SummaryCards` already
   // use.
   const formingBandsNote = useMemo(() => {
-    const ranges = formatFormingBandRanges(pricesState.formingBands, (startStar, endStar) =>
-      startStar === endStar
-        ? t("sfhistory.formingBands.rangeSingle", { star: startStar })
-        : t("sfhistory.formingBands.range", { start: startStar, end: endStar }),
-    );
+    const ranges = formatFormingBandRanges(pricesState.formingBands, formatBandRange);
     return ranges.length ? t("sfhistory.formingBands.note", { ranges: ranges.join(" / ") }) : null;
   }, [pricesState.formingBands, t]);
 
@@ -233,10 +229,7 @@ export default function SfHistoryRoot() {
   // different times must not be flattened into one misleading date.
   const filledBandNotes = useMemo(() => {
     return groupFilledBands(filledBands).map((group) => {
-      const range =
-        group.startStar === group.endStar
-          ? t("sfhistory.filledBands.rangeSingle", { star: group.startStar })
-          : t("sfhistory.filledBands.range", { start: group.startStar, end: group.endStar });
+      const range = formatBandRange(group.startStar, group.endStar);
       return t("sfhistory.filledBands.note", { range, until: formatTooltipDate(group.untilDate, { locale: language }) });
     });
   }, [filledBands, t, language]);

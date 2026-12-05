@@ -4,7 +4,7 @@ import { useTranslation } from "../../i18n/I18nContext.jsx";
 import { useDashboardStore } from "../../taskManager/storage/useDashboardStore.js";
 import { setDashboardThemeColor, setDashboardThemeDepth } from "../../taskManager/domain/dashboardModel.js";
 import { discoverySource } from "./integrations/discoverySource.js";
-import { formatCompactNeso, formatExactNeso, formatFormingBandRanges, formatTimestamp, formatTooltipDate } from "../domain/format.js";
+import { formatBandRange, formatCompactNeso, formatExactNeso, formatFormingBandRanges, formatTimestamp, formatTooltipDate } from "../domain/format.js";
 import { defaultPresetForMaxStar, isValidStarRange } from "../domain/series.js";
 import { currentExpectedFromPoints, discoveryExpectedSeries, formingRangesFromSteps, latestPoint, shouldLoadPriceHistory } from "./domain/discoverySeries.js";
 import { cubeOrderFromCubes, defaultCubeSelection, formingCubeNamesFromSteps, shouldLoadCubePriceHistory } from "./domain/discoveryCubeSeries.js";
@@ -322,11 +322,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
     [historyState, range],
   );
   const historyFormingNote = useMemo(() => {
-    const ranges = formatFormingBandRanges(formingRangesFromSteps(latestPoint(historyState.points)?.steps), (startStar, endStar) =>
-      startStar === endStar
-        ? t("sfhistory.formingBands.rangeSingle", { star: startStar })
-        : t("sfhistory.formingBands.range", { start: startStar, end: endStar }),
-    );
+    const ranges = formatFormingBandRanges(formingRangesFromSteps(latestPoint(historyState.points)?.steps), formatBandRange);
     return ranges.length ? t("sfhistory.formingBands.note", { ranges: ranges.join(" / ") }) : null;
   }, [historyState.points, t]);
 
@@ -345,11 +341,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
             referencePoints: referenceState.points,
             referenceName: referenceState.reference?.itemName ?? null,
             formatRanges: (indices) =>
-              formatFormingBandRanges(starRangesFromIndices(indices), (startStar, endStar) =>
-                startStar === endStar
-                  ? t("sfhistory.formingBands.rangeSingle", { star: startStar })
-                  : t("sfhistory.formingBands.range", { start: startStar, end: endStar }),
-              ).join(" / "),
+              formatFormingBandRanges(starRangesFromIndices(indices), formatBandRange).join(" / "),
           })
         : null,
     [historyState, range, historySeries, referenceState, t],

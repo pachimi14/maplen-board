@@ -703,13 +703,9 @@
       "empty": "表示できるデータがありません"
     },
     "formingBands": {
-      "range": "☆{{start}}〜{{end}}",
-      "rangeSingle": "☆{{star}}",
       "note": "{{ranges}} は価格形成中です"
     },
     "filledBands": {
-      "range": "☆{{start}}〜{{end}}",
-      "rangeSingle": "☆{{star}}",
       "note": "{{range}} は {{until}} まで価格形成中でした"
     },
     "heatmap": {
