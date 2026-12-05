@@ -85,7 +85,7 @@ web のみ。サーバー・bot・ワークフローには触れない。新し�
 
 ## 3. 受け入れ基準(数値。実装担当が実測し、報告に数値を書く)
 
-1. **公開されている**: ローカルで `#/starforce/discovery` を新しく開き、参照装備のある装備(Estella Earrings 1032330)を選んだとき、`price-history`・`cube-price-history`・`reference-price-history` への通信がそれぞれ**ちょうど1本**(重複なし)。参照装備の無い装備では `reference-price-history` が 0 本、ほか2本が1本ずつ。
+1. **公開されている**: ローカルで `#/starforce/discovery` を新しく開き、参照装備のある装備(Estella Earrings 1032330)を選んだとき、`price-history`・`cube-price-history`・`reference-price-history` への通信がそれぞれ**ちょうど1本**(重複なし)。参照装備の無い装備でも3本とも1本ずつ(`reference-price-history` は `reference: null` を返す。SH-57 からの挙動)。**【訂正 2026-12-05】** 当初ここに「参照装備の無い装備では `reference-price-history` が 0 本」と書いたのは統括の誤り。画面は装備を選ぶたびに1本投げ、参照装備の有無はサーバーの応答で知る作りで、本計画はそこを変えていない(LULU-206)。
 2. **2つの URL が同じ画面**: 同じ装備・同じ範囲で、`#/starforce/discovery` と `#/starforce/discovery/expected` の `main` の `innerText` が一致。
 3. **数字が変わらない**: 同じ fixture で、公開前(前提コミット)の `/expected` と、公開後の `/discovery` の「現在の期待値」と表の全行が一致(値を報告に書く)。
 4. **記録が止まった装備**: `price-history` が 404 の装備を選ぶと、「推移を描けるだけの価格記録がまだありません。」が出て、赤・黄色のエラー文は出ない。コンソールに例外が出ない。
