@@ -23,6 +23,7 @@ import {
   targetStarOptions,
   withDeltas,
 } from "./series.js";
+import { expectedStarforceCostExact } from "../starforce.js";
 
 // A flat, plausible price for every star 0..21 -- exact values do not
 // matter for most of these tests (only that they are consistent).
@@ -468,5 +469,35 @@ describe("withDeltas", () => {
     const withD = withDeltas(series);
     expect(withD[1].delta).toBeNull();
     expect(withD[2].delta).toBe(50);
+  });
+});
+
+// IMPL_PLAN_SH58 §3-1: the optional 4th argument must not change anything when
+// it is absent / empty (the `#/starforce` page never passes it).
+describe("buildExpectedSeries / computeCurrentExpected options (IMPL_PLAN_SH58 D3)", () => {
+  const PRICES = [159.655718, 319.31146099999995, 478.967209, 638.6229539999999, 798.278701, 957.9344480000001, 1117.5901920000001, 1277.2459390000001, 1436.9016840000002, 1596.5574310000002, 211344.265969, 257048.299875, 307772.25703100004, 363617.69016299996, 424680.440416, 1225049.081152, 1225049.081152, 640059.083886, 722856.3741489999, 0.000001, 0.000001, 0.000001, 0.000001, 0.000001, 0.000001];
+  const SF_PRICES = Object.fromEntries(PRICES.map((p, i) => [i, p]));
+  const POINTS = [{ date: "2026-12-05T00:00:00Z", prices: PRICES }];
+  const SPANS = [[0, 17], [15, 17], [15, 22], [0, 22]];
+
+  it.each(SPANS)("without options the value is exactly expectedStarforceCostExact's default (%i -> %i)", (a, b) => {
+    const direct = expectedStarforceCostExact({ startStar: a, targetStar: b, sfPrices: SF_PRICES });
+    for (const args of [[], [undefined], [{}]]) {
+      expect(Object.is(buildExpectedSeries(POINTS, a, b, ...args)[0].expected, direct)).toBe(true);
+      expect(Object.is(computeCurrentExpected(PRICES, a, b, ...args), direct)).toBe(true);
+    }
+  });
+
+  it.each(SPANS)("withoutStarCatch: true is exactly expectedStarforceCostExact(withoutStarCatch) (%i -> %i)", (a, b) => {
+    const direct = expectedStarforceCostExact({ startStar: a, targetStar: b, sfPrices: SF_PRICES, withoutStarCatch: true });
+    const options = { withoutStarCatch: true };
+    expect(Object.is(buildExpectedSeries(POINTS, a, b, options)[0].expected, direct)).toBe(true);
+    expect(Object.is(computeCurrentExpected(PRICES, a, b, options), direct)).toBe(true);
+  });
+
+  it("only exactly `true` switches the assumption", () => {
+    const base = computeCurrentExpected(PRICES, 15, 22);
+    expect(computeCurrentExpected(PRICES, 15, 22, { withoutStarCatch: false })).toBe(base);
+    expect(computeCurrentExpected(PRICES, 15, 22, { withoutStarCatch: 1 })).toBe(base);
   });
 });

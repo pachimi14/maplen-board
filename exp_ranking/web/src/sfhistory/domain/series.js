@@ -161,7 +161,10 @@ export function defaultPresetForMaxStar(maxStar) {
  * server omits the field (a confirmed point never carries it explicitly --
  * see app.py -- but "no flag" must mean "closed", not "open").
  */
-export function buildExpectedSeries(points, startStar, targetStar) {
+export function buildExpectedSeries(points, startStar, targetStar, options) {
+  // IMPL_PLAN_SH58 D3: optional 4th argument; only `withoutStarCatch === true`
+  // changes anything. Omitted -> exactly the previous behaviour.
+  const withoutStarCatch = options?.withoutStarCatch === true;
   const required = requiredPriceStars(startStar, targetStar);
   return points.map((point) => {
     const prices = point?.prices ?? [];
@@ -174,7 +177,7 @@ export function buildExpectedSeries(points, startStar, targetStar) {
     }
     return {
       date: point.date,
-      expected: expectedStarforceCostExact({ startStar, targetStar, sfPrices: prices }),
+      expected: expectedStarforceCostExact({ startStar, targetStar, sfPrices: prices, withoutStarCatch }),
       provisional,
       asOf,
       closed,
@@ -189,12 +192,13 @@ export function buildExpectedSeries(points, startStar, targetStar) {
  * caller must show "current price unavailable", never substitute a
  * historical value (design §6).
  */
-export function computeCurrentExpected(latestPrices, startStar, targetStar) {
+export function computeCurrentExpected(latestPrices, startStar, targetStar, options) {
   if (!Array.isArray(latestPrices)) return null;
   const required = requiredPriceStars(startStar, targetStar);
   const hasAllRequired = required.every((star) => latestPrices[star] != null);
   if (!hasAllRequired) return null;
-  return expectedStarforceCostExact({ startStar, targetStar, sfPrices: latestPrices });
+  const withoutStarCatch = options?.withoutStarCatch === true;
+  return expectedStarforceCostExact({ startStar, targetStar, sfPrices: latestPrices, withoutStarCatch });
 }
 
 /**
