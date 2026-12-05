@@ -105,12 +105,14 @@ function AppShell() {
   // isTaskManagerRoute" branches, order between them does not matter, but
   // this keeps the two visually paired). §4: "既存の #/starforce は1ピクセ
   // ルも変えない" -- the `starforce` branch right below is untouched.
+  // IMPL_PLAN_SH59: the expected-cost + cube-price-history sections are public
+  // here. `showExpected` stays a prop so this is a one-line revert.
   if (route.name === "starforceDiscovery") {
-    return <DiscoveryRoot />;
+    return <DiscoveryRoot showExpected />;
   }
 
-  // IMPL_PLAN_SH51 §11: same page + the expected-cost section, reachable
-  // only by typing the URL (no link points here).
+  // IMPL_PLAN_SH51 §11: the same page, kept so already-shared URLs still work
+  // (identical to `#/starforce/discovery` since IMPL_PLAN_SH59).
   if (route.name === "starforceDiscoveryExpected") {
     return <DiscoveryRoot showExpected />;
   }

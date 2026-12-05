@@ -144,7 +144,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
   // IMPL_PLAN_SH51: the 5-min-poll price history (server defaults for
   // granularity/days -- this page never picks them).
   const [historyState, setHistoryState] = useState({ status: "idle", points: [], maxStar: null, granularityMinutes: null });
-  // IMPL_PLAN_SH52: the 5-min-poll CUBE price history (same expected-route
+  // IMPL_PLAN_SH52: the 5-min-poll CUBE price history (same showExpected
   // gate as the star-force history above).
   const [cubeHistoryState, setCubeHistoryState] = useState({ status: "idle", cubes: [], points: [], granularityMinutes: null });
   const [selectedCubeItemId, setSelectedCubeItemId] = useState(null);
@@ -222,8 +222,8 @@ export default function DiscoveryRoot({ showExpected = false }) {
   }, [selectedItemId]);
 
   useEffect(() => {
-    // IMPL_PLAN_SH51 §11: no fetch at all unless this is the expected-cost
-    // route (not merely hidden after fetching).
+    // IMPL_PLAN_SH51 §11: no fetch at all unless showExpected is set (not
+    // merely hidden after fetching). Both discovery URLs set it (SH-59).
     if (!shouldLoadPriceHistory(showExpected, selectedItemId)) return;
     let cancelled = false;
     setHistoryState({ status: "loading", points: [], maxStar: null });
@@ -275,8 +275,8 @@ export default function DiscoveryRoot({ showExpected = false }) {
   }, [showExpected, selectedItemId]);
 
   useEffect(() => {
-    // IMPL_PLAN_SH52: no request at all unless this is the expected-cost
-    // route (same gate as the star-force history effect above).
+    // IMPL_PLAN_SH52: no request at all unless showExpected is set (same gate
+    // as the star-force history effect above).
     if (!shouldLoadCubePriceHistory(showExpected, selectedItemId)) return;
     let cancelled = false;
     setCubeHistoryState({ status: "loading", cubes: [], points: [] });

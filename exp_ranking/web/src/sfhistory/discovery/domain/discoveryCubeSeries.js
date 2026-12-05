@@ -9,8 +9,8 @@
 const STEP_FORMING = "D";
 
 /** Same condition as `./discoverySeries.js#shouldLoadPriceHistory`: the
- * cube-history request is made ONLY on `#/starforce/discovery/expected` with a
- * selected item -- never on the public `#/starforce/discovery`. */
+ * cube-history request is made ONLY when `showExpected` is set and an item is
+ * selected (both discovery URLs set it since IMPL_PLAN_SH59). */
 export function shouldLoadCubePriceHistory(showExpected, selectedItemId) {
   return showExpected === true && selectedItemId != null;
 }
