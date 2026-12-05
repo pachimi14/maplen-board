@@ -4,7 +4,22 @@
 // `computeCurrentExpected`) and `../../starforce.js` stay the only place that
 // computes it (plan §0.3: "同期面を増やさない"). This file only picks the
 // current point and reads its `steps`.
-import { computeCurrentExpected } from "../../domain/series.js";
+import { buildExpectedSeries, computeCurrentExpected } from "../../domain/series.js";
+
+/** IMPL_PLAN_SH58 D3: the ONE place the new-equipment page's calculation
+ * assumption lives -- success rates without Star Catch. Every expected-cost
+ * call under `discovery/` goes through `discoveryExpectedSeries` /
+ * `discoveryCurrentExpected` below, so the headline number, the chart and the
+ * "if nobody enhances" line can never disagree about the assumption. */
+export const DISCOVERY_EXPECTED_OPTIONS = Object.freeze({ withoutStarCatch: true });
+
+export function discoveryExpectedSeries(points, startStar, targetStar) {
+  return buildExpectedSeries(points, startStar, targetStar, DISCOVERY_EXPECTED_OPTIONS);
+}
+
+export function discoveryCurrentExpected(prices, startStar, targetStar) {
+  return computeCurrentExpected(prices, startStar, targetStar, DISCOVERY_EXPECTED_OPTIONS);
+}
 
 const STEP_FORMING = "D";
 
@@ -29,7 +44,7 @@ export function latestPoint(points) {
  * guessed value). */
 export function currentExpectedFromPoints(points, startStar, targetStar) {
   const last = latestPoint(points);
-  return last ? computeCurrentExpected(last.prices, startStar, targetStar) : null;
+  return last ? discoveryCurrentExpected(last.prices, startStar, targetStar) : null;
 }
 
 /** Contiguous ☆ (1-based, itemUpgrade + 1) ranges that are still in a

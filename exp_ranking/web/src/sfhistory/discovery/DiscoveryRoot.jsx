@@ -5,8 +5,8 @@ import { useDashboardStore } from "../../taskManager/storage/useDashboardStore.j
 import { setDashboardThemeColor, setDashboardThemeDepth } from "../../taskManager/domain/dashboardModel.js";
 import { discoverySource } from "./integrations/discoverySource.js";
 import { formatCompactNeso, formatExactNeso, formatFormingBandRanges, formatTimestamp, formatTooltipDate } from "../domain/format.js";
-import { buildExpectedSeries, computeCurrentExpected, defaultPresetForMaxStar, isValidStarRange } from "../domain/series.js";
-import { currentExpectedFromPoints, formingRangesFromSteps, latestPoint, shouldLoadPriceHistory } from "./domain/discoverySeries.js";
+import { defaultPresetForMaxStar, isValidStarRange } from "../domain/series.js";
+import { currentExpectedFromPoints, discoveryExpectedSeries, formingRangesFromSteps, latestPoint, shouldLoadPriceHistory } from "./domain/discoverySeries.js";
 import { cubeOrderFromCubes, defaultCubeSelection, formingCubeNamesFromSteps, shouldLoadCubePriceHistory } from "./domain/discoveryCubeSeries.js";
 import { buildCubeSeries } from "../domain/cubeSeries.js";
 import {
@@ -314,7 +314,7 @@ export default function DiscoveryRoot({ showExpected = false }) {
   }, [cubeHistoryState.points, cubeHistoryState.cubes, t]);
 
   const historySeries = useMemo(
-    () => (range && historyState.status === "ready" ? buildExpectedSeries(historyState.points, range.startStar, range.targetStar) : []),
+    () => (range && historyState.status === "ready" ? discoveryExpectedSeries(historyState.points, range.startStar, range.targetStar) : []),
     [historyState, range],
   );
   const historyCurrentExpected = useMemo(
@@ -452,6 +452,8 @@ export default function DiscoveryRoot({ showExpected = false }) {
             {showExpected ? (
             <section className="space-y-3">
               <h2 className="text-lg font-semibold text-slate-100">{t("sfhistoryDiscovery.history.title")}</h2>
+              {/* IMPL_PLAN_SH58 D4: the calculation assumption, always shown. */}
+              <p className="text-sm text-slate-400">{t("sfhistoryDiscovery.history.noteNoStarCatch")}</p>
               {historyState.status === "error" ? (
                 <p className="text-sm text-amber-400">{t("sfhistoryDiscovery.history.loadError")}</p>
               ) : historyState.status !== "ready" ? (

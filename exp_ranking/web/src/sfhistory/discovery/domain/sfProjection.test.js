@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSfProjection } from "./sfProjection.js";
+import { currentExpectedFromPoints } from "./discoverySeries.js";
 import { normalizeDiscoveryReferencePriceHistoryPayload } from "../integrations/discoverySource.js";
 import { requiredPriceStars } from "../../starforce.js";
 
@@ -74,5 +75,15 @@ describe("normalizeDiscoveryReferencePriceHistoryPayload (SH-57)", () => {
     );
     expect(full.reference).toEqual({ itemId: 9, itemName: "W" });
     expect(full.points[0].prices).toEqual([1, null]);
+  });
+});
+
+// IMPL_PLAN_SH58 criterion 5: the line starts from the same number as the headline.
+describe("buildSfProjection assumption (SH-58)", () => {
+  it("the line's first point equals the headline current expected (rel err <= 1e-12)", () => {
+    const p = buildSfProjection(base);
+    const headline = currentExpectedFromPoints(own, 16, 17);
+    const first = p.extraSeries[0].series[0].expected;
+    expect(Math.abs(first - headline) / headline).toBeLessThanOrEqual(1e-12);
   });
 });

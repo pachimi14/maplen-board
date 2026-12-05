@@ -740,6 +740,7 @@
     },
     "history": {
       "title": "期望值走勢",
+      "noteNoStarCatch": "以不使用 Star Catch 時的機率計算。",
       "loadError": "無法載入期望值歷史，請稍後重新載入。",
       "noData": "已記錄的價格還不足以繪製走勢。"
     },

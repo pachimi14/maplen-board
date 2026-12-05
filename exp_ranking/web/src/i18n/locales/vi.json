@@ -740,6 +740,7 @@
     },
     "history": {
       "title": "Lịch sử chi phí kỳ vọng",
+      "noteNoStarCatch": "Tính theo tỉ lệ thành công khi không dùng Star Catch.",
       "loadError": "Không thể tải lịch sử chi phí kỳ vọng. Vui lòng tải lại sau ít phút.",
       "noData": "Chưa có đủ giá được ghi nhận để vẽ lịch sử."
     },

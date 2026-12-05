@@ -740,6 +740,7 @@
     },
     "history": {
       "title": "Expected cost history",
+      "noteNoStarCatch": "Calculated with the success rates without Star Catch.",
       "loadError": "Could not load the expected-cost history. Please reload in a moment.",
       "noData": "Not enough recorded prices to draw a history yet."
     },

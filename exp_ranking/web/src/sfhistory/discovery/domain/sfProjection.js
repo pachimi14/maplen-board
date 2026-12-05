@@ -2,9 +2,8 @@
 // and table, moved out of DiscoveryRoot.jsx (unchanged logic) so it can be
 // unit-tested without the React tree. NOT a forecast.
 import { formatCompactNeso } from "../../domain/format.js";
-import { buildExpectedSeries, computeCurrentExpected } from "../../domain/series.js";
 import { requiredPriceStars } from "../../starforce.js";
-import { latestPoint } from "./discoverySeries.js";
+import { discoveryCurrentExpected, discoveryExpectedSeries, latestPoint } from "./discoverySeries.js";
 import {
   buildFutureBlanks,
   buildProjectedPoints,
@@ -42,9 +41,9 @@ export function buildSfProjection({ points, range, measuredSeries, granularityMi
   const untilIso = nextDay ? nextUtcMidnight(firstResetIso) : firstResetIso;
   const stepMinutes = Number.isInteger(granularityMinutes) && granularityMinutes > 0 ? granularityMinutes : PROJECTION_DEFAULT_STEP_MINUTES;
   const projected = buildProjectedPoints(last, cls.bases, { stepMinutes, horizonMinutes: PROJECTION_HORIZON_MINUTES, untilIso, nextDay: nextDay ?? undefined });
-  const rows = buildExpectedSeries(projected, startStar, targetStar);
+  const rows = discoveryExpectedSeries(projected, startStar, targetStar);
   if (rows.length < 2 || rows[0].expected == null) return null;
-  const valueAt = (minutes, withNextDay = nextDay) => computeCurrentExpected(projectPricesAt(last, cls.bases, minutes, withNextDay ?? undefined), startStar, targetStar);
+  const valueAt = (minutes, withNextDay = nextDay) => discoveryCurrentExpected(projectPricesAt(last, cls.bases, minutes, withNextDay ?? undefined), startStar, targetStar);
   const resetMinutes = formed ? (Date.parse(firstResetIso) - Date.parse(last.date)) / 60000 : Infinity;
   if (nextDay) {
     // D9: every "N hours later" row, then the three re-set rows, in time order.
