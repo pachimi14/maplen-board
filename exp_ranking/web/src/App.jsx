@@ -71,7 +71,7 @@ function AppShell() {
   // same dashboard theme source as `#/starforce`/`#/starforce/discovery`,
   // for the same reason -- added to the SAME condition.
   const usesDashboardTheme =
-    isTaskManagerRoute || route.name === "starforce" || route.name === "starforceDiscovery" || route.name === "starforceDiscoveryExpected" || route.name === "starforceCubePrices";
+    isTaskManagerRoute || route.name === "starforce" || route.name === "starforceDiscovery" || route.name === "starforceCubePrices";
   const activeTheme = usesDashboardTheme
     ? { themeColor: dashboardStore.state.themeColor || "green", themeDepth: dashboardStore.state.themeDepth || "deep" }
     : isRaffleRoute
@@ -108,12 +108,6 @@ function AppShell() {
   // IMPL_PLAN_SH59: the expected-cost + cube-price-history sections are public
   // here. `showExpected` stays a prop so this is a one-line revert.
   if (route.name === "starforceDiscovery") {
-    return <DiscoveryRoot showExpected />;
-  }
-
-  // IMPL_PLAN_SH51 §11: the same page, kept so already-shared URLs still work
-  // (identical to `#/starforce/discovery` since IMPL_PLAN_SH59).
-  if (route.name === "starforceDiscoveryExpected") {
     return <DiscoveryRoot showExpected />;
   }
 

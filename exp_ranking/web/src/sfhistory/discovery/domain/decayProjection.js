@@ -1,5 +1,5 @@
 // IMPL_PLAN_SH53: pure helpers for the "if nobody enhances" decay curve on
-// `#/starforce/discovery/expected`. DOM-free, fetch-free.
+// `#/starforce/discovery`. DOM-free, fetch-free.
 //
 // THIS IS NOT A FORECAST. An upward spike (someone enhanced) is player
 // behaviour and cannot be predicted; every value here is conditional on "no

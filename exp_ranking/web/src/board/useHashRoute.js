@@ -187,13 +187,8 @@ export function parseHash(hash) {
   // period) page, a SEPARATE route/root component from `#/starforce` below
   // (plan §4: "既存の #/starforce は1ピクセルも変えない"). Checked before
   // the `/starforce` exact-match so it is never swallowed by that branch.
-  // IMPL_PLAN_SH51 §11: `#/starforce/discovery/expected` -- the same page
-  // plus the expected-cost section; deliberately linked from nowhere (a
-  // dedicated route, not a query param: `normalizeQuery` drops unknown keys).
-  if (path === "/starforce/discovery/expected") {
-    return { name: "starforceDiscoveryExpected", query };
-  }
-
+  // IMPL_PLAN_SH61: the URL-only `.../expected` route is retired; that path
+  // now falls through to `list` like any other unknown path.
   if (path === "/starforce/discovery") {
     return { name: "starforceDiscovery", query };
   }
@@ -224,8 +219,6 @@ function buildHash(route) {
     ? `/character/${encodeURIComponent(route.historyKey)}`
     : route?.name === "group"
       ? "/group"
-      : route?.name === "starforceDiscoveryExpected"
-        ? "/starforce/discovery/expected"
       : route?.name === "starforceDiscovery"
         ? "/starforce/discovery"
         : route?.name === "starforceCubePrices"

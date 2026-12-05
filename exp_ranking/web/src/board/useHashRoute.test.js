@@ -216,21 +216,10 @@ describe("navigateToTool", () => {
   });
 });
 
-describe("parseHash: #/starforce/discovery/expected (IMPL_PLAN_SH51 §11)", () => {
-  it("is its own route; '#/starforce/discovery' is unchanged", async () => {
+describe("parseHash: retired #/starforce/discovery/expected (IMPL_PLAN_SH61)", () => {
+  it("falls to 'list'; '#/starforce/discovery' is unchanged", async () => {
     const { parseHash } = await freshModule();
-    expect(parseHash("#/starforce/discovery/expected").name).toBe("starforceDiscoveryExpected");
+    expect(parseHash("#/starforce/discovery/expected").name).toBe("list");
     expect(parseHash("#/starforce/discovery").name).toBe("starforceDiscovery");
-    expect(parseHash("#/starforce/discovery/expected/x").name).toBe("list");
-  });
-
-  it("buildHash (via applyRoute) writes the new route back as '#/starforce/discovery/expected' and it re-parses to the same name", async () => {
-    installFakeWindow("#/");
-    const { applyRoute, parseHash } = await freshModule();
-    const base = parseHash("#/starforce/discovery/expected");
-    applyRoute({ name: "starforceDiscoveryExpected", query: base.query });
-    await flushRouteCommit();
-    expect(globalThis.window.location.hash).toBe("#/starforce/discovery/expected");
-    expect(parseHash(globalThis.window.location.hash).name).toBe("starforceDiscoveryExpected");
   });
 });

@@ -25,8 +25,8 @@ const STEP_FORMING = "D";
 
 /** IMPL_PLAN_SH51 §11: the price-history request is made ONLY when
  * `showExpected` is set and an item is selected -- otherwise there is no fetch
- * at all (not merely a hidden section). Since IMPL_PLAN_SH59 both
- * `#/starforce/discovery` and `#/starforce/discovery/expected` set it. */
+ * at all (not merely a hidden section). Since IMPL_PLAN_SH59
+ * `#/starforce/discovery` sets it. */
 export function shouldLoadPriceHistory(showExpected, selectedItemId) {
   return showExpected === true && selectedItemId != null;
 }
