@@ -1,5 +1,5 @@
 import { useTranslation } from "../../../i18n/I18nContext.jsx";
-import { formatTooltipDate } from "../../domain/format.js";
+import { formatBandRange, formatTooltipDate } from "../../domain/format.js";
 import { buildBandRows } from "../domain/bands.js";
 import { DISCOVERY_TABLE_MIN_WIDTH_PX } from "../domain/tableColumns.js";
 import { formatDiscoveryPrice } from "../domain/priceFormat.js";
@@ -74,7 +74,7 @@ export default function DiscoveryPriceTable({ bands, upgradeCount = 25 }) {
               : null;
             return (
               <tr key={row.itemUpgrade}>
-                <td className="py-1.5 pr-3 text-slate-200">☆{row.star}</td>
+                <td className="py-1.5 pr-3 text-slate-200">{formatBandRange(row.star)}</td>
                 <td
                   className="py-1.5 pr-3 text-slate-100 text-right tabular-nums"
                   title={row.price != null ? formatDiscoveryPrice(row.price) : undefined}

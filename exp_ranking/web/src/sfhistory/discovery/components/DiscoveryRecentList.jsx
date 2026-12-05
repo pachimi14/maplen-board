@@ -1,5 +1,5 @@
 import { useTranslation } from "../../../i18n/I18nContext.jsx";
-import { formatTooltipDate } from "../../domain/format.js";
+import { formatBandRange, formatTooltipDate } from "../../domain/format.js";
 import { groupRecentByItem, starForUpgrade } from "../domain/bands.js";
 
 /** plan §2 C "最近終了" / §5(k): bands that flipped DISCOVERY -> CHANGE
@@ -23,7 +23,7 @@ export default function DiscoveryRecentList({ items, days }) {
           <ul className="mt-1.5 space-y-1">
             {group.bands.map((band) => (
               <li key={band.itemUpgrade} className="text-sm text-slate-300">
-                <span className="text-slate-100">☆{starForUpgrade(band.itemUpgrade)}</span>{" "}
+                <span className="text-slate-100">{formatBandRange(starForUpgrade(band.itemUpgrade))}</span>{" "}
                 {t("sfhistoryDiscovery.recent.endedBetween", {
                   start: formatTooltipDate(band.windowStart, { locale: language }),
                   end: formatTooltipDate(band.windowEnd, { locale: language }),
