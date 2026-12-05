@@ -454,6 +454,8 @@ export default function DiscoveryRoot({ showExpected = false }) {
               <h2 className="text-lg font-semibold text-slate-100">{t("sfhistoryDiscovery.history.title")}</h2>
               {/* IMPL_PLAN_SH58 D4: the calculation assumption, always shown. */}
               <p className="text-sm text-slate-400">{t("sfhistoryDiscovery.history.noteNoStarCatch")}</p>
+              {/* IMPL_PLAN_SH59 D4: the expected cost assumes today's prices. */}
+              <p className="text-sm text-slate-400">{t("sfhistoryDiscovery.history.noteCurrentPrices")}</p>
               {historyState.status === "error" ? (
                 <p className="text-sm text-amber-400">{t("sfhistoryDiscovery.history.loadError")}</p>
               ) : historyState.status !== "ready" ? (

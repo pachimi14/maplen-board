@@ -741,6 +741,7 @@
     "history": {
       "title": "期望值走勢",
       "noteNoStarCatch": "以不使用 Star Catch 時的機率計算。",
+      "noteCurrentPrices": "這是以目前價格完成所有強化時的金額。強化會讓價格上升,實際支付的金額可能更高。",
       "loadError": "無法載入期望值歷史，請稍後重新載入。",
       "noData": "已記錄的價格還不足以繪製走勢。"
     },

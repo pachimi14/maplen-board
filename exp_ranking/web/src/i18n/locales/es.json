@@ -741,6 +741,7 @@
     "history": {
       "title": "Historial del coste esperado",
       "noteNoStarCatch": "Calculado con las probabilidades sin Star Catch.",
+      "noteCurrentPrices": "Es el coste si todos los intentos se hicieran a los precios actuales. Mejorar sube los precios, así que lo que pagues realmente puede ser mayor.",
       "loadError": "No se pudo cargar el historial del coste esperado. Vuelve a cargar en un momento.",
       "noData": "Aún no hay suficientes precios registrados para dibujar un historial."
     },
