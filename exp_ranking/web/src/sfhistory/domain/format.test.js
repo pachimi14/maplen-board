@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bucketDisplayDate,
   formatAxisDate,
+  formatBandRange,
   formatBucketRange,
   formatClockTime,
   formatCompactNeso,
@@ -439,6 +440,32 @@ describe("formatLocalClockTime (plan §2/(b): heatmap column header, local readi
 
   it("never invents a time for an empty column (null/null), same as formatClockTime", () => {
     expect(formatLocalClockTime(null, null, { timeZone: "Asia/Tokyo" })).toBe("--:--");
+  });
+});
+
+// IMPL_PLAN_SH60 D1
+describe("formatBandRange", () => {
+  it("writes one step as ☆(n-1)→☆n", () => {
+    expect(formatBandRange(1)).toBe("☆0→☆1");
+    expect(formatBandRange(25)).toBe("☆24→☆25");
+    expect(formatBandRange(17, 17)).toBe("☆16→☆17");
+  });
+
+  it("writes a contiguous run from the star before its first band to its last band's star", () => {
+    expect(formatBandRange(1, 10)).toBe("☆0→☆10");
+    expect(formatBandRange(20, 22)).toBe("☆19→☆22");
+  });
+
+  it("works as formatFormingBandRanges' formatRange", () => {
+    expect(
+      formatFormingBandRanges(
+        [
+          { startStar: 1, endStar: 10 },
+          { startStar: 20, endStar: 22 },
+        ],
+        formatBandRange,
+      ),
+    ).toEqual(["☆0→☆10", "☆19→☆22"]);
   });
 });
 

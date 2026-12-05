@@ -199,11 +199,9 @@ const BUCKET_HOURS = 4;
 /** IMPL_PLAN_SH36 §4: turns `/sf-history/prices`' `formingBands`
  * (`[{startStar, endStar}]`, already grouped into contiguous ☆ ranges by the
  * server -- `discovery.forming_star_ranges`) into the list of already-
- * localized range strings the note renders (e.g. `["☆1〜10", "☆20〜22"]`).
- * `formatRange(startStar, endStar)` is the ONE locale-specific piece
- * (`sfhistory.formingBands.range` -- "{{start}}〜{{end}}" in ja, "{{start}}
- * –{{end}}" elsewhere, same separator convention `sfhistoryDiscovery.
- * prices.settledRange` already uses) -- this function only decides WHICH
+ * range strings the note renders (e.g. `["☆0→☆10", "☆19→☆22"]`, SH-60).
+ * `formatRange(startStar, endStar)` is the caller-supplied label function
+ * (production passes `formatBandRange` below) -- this function only decides WHICH
  * ranges exist and their order, never any wording itself (this file's
  * existing i18n-free convention). `[]` in (no forming bands, or a
  * malformed entry) -> `[]` out -- plan §6(h): "形成中の帯が無ければ出ない"
@@ -214,6 +212,14 @@ export function formatFormingBandRanges(formingBands, formatRange) {
   return formingBands
     .filter((range) => Number.isInteger(range?.startStar) && Number.isInteger(range?.endStar))
     .map((range) => formatRange(range.startStar, range.endStar));
+}
+
+/** IMPL_PLAN_SH60 D1: the ONE place a star-force step label is made. Takes
+ * 1-based band numbers (`row.star`, `starForUpgrade()`, `startStar`/`endStar`)
+ * and writes "☆{startBand-1}→☆{endBand}" (one step: endBand omitted). The
+ * `- 1` lives only here -- callers never subtract. */
+export function formatBandRange(startBand, endBand = startBand) {
+  return `☆${startBand - 1}→☆${endBand}`;
 }
 
 /** IMPL_PLAN_SH37 §3/§4: groups `domain/priceGapFill.js#fillLeadingPriceGaps`'s
