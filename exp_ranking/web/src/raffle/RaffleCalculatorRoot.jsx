@@ -739,7 +739,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
 
               {resultTab === "raffles" ? <div className="space-y-3">
                 <label className="raffle-label">{t("raffle.resultCharacter")}<select className="raffle-input mt-1" value={selectedResultMemberId} onChange={(event) => setSelectedResultMemberId(event.target.value)}>{jobResult.partyOrder.map((memberId) => <option key={memberId} value={memberId}>{jobResult.memberMap[memberId]?.displayName || memberId}</option>)}</select></label>
-                {selectedResults.length ? <><RaffleResultSummary key={selectedResultMemberId} results={selectedResults} /><RaffleResultList results={selectedResults} /></> : <p className="text-sm text-slate-500">{t("raffle.noRaffleResults")}</p>}
+                {selectedResults.length ? <><RaffleResultSummary key={selectedResultMemberId} results={selectedResults} /><RaffleResultList results={selectedResults} raffledAt={jobResult.round} /></> : <p className="text-sm text-slate-500">{t("raffle.noRaffleResults")}</p>}
               </div> : <div className="space-y-4">
                 {jobResult.clears.length ? <>
                   <section className={activeClearBoss
