@@ -155,11 +155,82 @@ PINNED_SEASON_12_TABLE = {
 }
 
 
-@pytest.mark.parametrize("raffled_at", ["2026-11-19T00:00:00Z", "2026-12-10T00:00:00Z", "2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"])
-def test_season_selector_returns_the_season_12_table_for_every_raffled_at(raffled_at: str) -> None:
+# Pinned Season 13 table (S13-2), written as literals and never derived from the implementation.
+# The web test (contract.test.js) pins the same ten entries.
+PINNED_SEASON_13_TABLE = {
+    ("LUCID", "DIFFICULTY_NORMAL"): "Ascendant Tier 1",
+    ("WILL", "DIFFICULTY_EASY"): "Ascendant Tier 2",
+    ("LUCID", "DIFFICULTY_HARD"): "Ascendant Tier 3",
+    ("WILL", "DIFFICULTY_NORMAL"): "Ascendant Tier 4",
+    ("WILL", "DIFFICULTY_HARD"): "Ascendant Tier 5",
+    ("SLIME", "DIFFICULTY_CHAOS"): "Ascendant Tier 6",
+    ("GLOOM", "DIFFICULTY_NORMAL"): "Ascendant Tier 7",
+    ("VERUS", "DIFFICULTY_NORMAL"): "Ascendant Tier 8",
+    ("GLOOM", "DIFFICULTY_CHAOS"): "Ascendant Tier 9",
+    ("VERUS", "DIFFICULTY_HARD"): "Ascendant Tier 10",
+}
+
+
+@pytest.mark.parametrize("raffled_at", ["2026-11-19T00:00:00Z", "2026-12-10T00:00:00Z", "2026-12-16T23:59:59Z"])
+def test_season_selector_returns_the_season_12_table_before_the_switch(raffled_at: str) -> None:
     from normalizer import ascendant_tier_table
 
     assert ascendant_tier_table(raffled_at) == PINNED_SEASON_12_TABLE
+    assert len(ascendant_tier_table(raffled_at)) == 8
+
+
+@pytest.mark.parametrize("raffled_at", ["2026-12-17T00:00:00Z", "2026-12-24T00:00:00Z", "2027-01-07T00:00:00Z"])
+def test_season_selector_returns_the_season_13_table_from_the_switch(raffled_at: str) -> None:
+    from normalizer import ascendant_tier_table
+
+    assert ascendant_tier_table(raffled_at) == PINNED_SEASON_13_TABLE
+    assert len(ascendant_tier_table(raffled_at)) == 10
+
+
+def test_classification_version_is_7() -> None:
+    from normalizer import CLASSIFICATION_VERSION
+
+    assert CLASSIFICATION_VERSION == 7
+
+
+def test_verus_hilla_is_a_target_boss_without_a_coin() -> None:
+    from normalizer import TARGET_BOSSES, TARGET_COINS
+
+    assert TARGET_BOSSES["Verus Hilla"] == "VERUS"
+    assert "VERUS" not in TARGET_COINS
+
+
+@pytest.mark.parametrize(("boss_code", "raw_difficulty"), list(PINNED_SEASON_13_TABLE.keys()))
+def test_season_13_boss_resolves_its_exact_tier_layer(boss_code: str, raw_difficulty: str) -> None:
+    expected_tier = PINNED_SEASON_13_TABLE[(boss_code, raw_difficulty)]
+    layers_by_id, histories = _synthetic_layers_and_histories([f"Ascendant Tier {number}" for number in range(1, 11)])
+    layers_by_id["boss-under-test"] = {"boss": {"bossName": BOSS_CODE_TO_DISPLAY_NAME[boss_code], "difficulty": raw_difficulty}}
+
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, {"layerId": "boss-under-test"}, "2026-12-17T00:00:00Z")
+
+    assert missing_tier is None
+    assert layers_by_id[ascendant["layerId"]]["contents"]["layerName"] == expected_tier
+
+
+def test_season_13_tier_1_never_resolves_via_tier_10() -> None:
+    # "Ascendant Tier 1" (Lucid Normal) is a string prefix of "Ascendant Tier 10" (Verus Hard, a
+    # configured tier in Season 13): a member with only Tier 10 must not be linked to Lucid Normal.
+    layers_by_id, histories = _synthetic_layers_and_histories(["Ascendant Tier 10"])
+    layers_by_id["boss-under-test"] = {"boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_NORMAL"}}
+
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, {"layerId": "boss-under-test"}, "2026-12-17T00:00:00Z")
+
+    assert ascendant is None
+    assert missing_tier == "Ascendant Tier 1"
+
+
+def test_season_12_rounds_never_resolve_verus_hilla() -> None:
+    layers_by_id, histories = _synthetic_layers_and_histories(["Ascendant Tier 8"])
+    layers_by_id["boss-under-test"] = {"boss": {"bossName": "Verus Hilla", "difficulty": "DIFFICULTY_NORMAL"}}
+
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, {"layerId": "boss-under-test"}, "2026-12-10T00:00:00Z")
+
+    assert (ascendant, missing_tier) == (None, None)
 
 
 @pytest.mark.parametrize("raffled_at", [None, "", "2026-12-10", "2026-12-10T00:00:00", "2026-12-10T00:00:00+00:00", "not a date", 20261210])
