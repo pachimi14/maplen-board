@@ -66,6 +66,20 @@ describe("normalizeEquipmentPayload", () => {
     expect(result.items[0].aliasItemIds).toEqual([42]);
   });
 
+  it("IMPL_PLAN_SH66: keeps `group` when all 3 parts are strings, else null", () => {
+    const group = { equipLevelType: "RANGE_200_TO_209", equipType: "BOSS_ARCANE_UMBRA_SET", equipPartType: "WEAPON" };
+    const result = normalizeEquipmentPayload({
+      items: [
+        { itemId: 1, itemName: "A", maxStar: 22, group },
+        { itemId: 2, itemName: "B", maxStar: 22 },
+        { itemId: 3, itemName: "C", maxStar: 22, group: null },
+        { itemId: 4, itemName: "D", maxStar: 22, group: { ...group, equipPartType: "" } },
+        { itemId: 5, itemName: "E", maxStar: 22, group: { equipLevelType: "X", equipType: 1, equipPartType: "Y" } },
+      ],
+    });
+    expect(result.items.map((i) => i.group)).toEqual([group, null, null, null, null]);
+  });
+
   it("is invalidFormat for a non-object / missing items array", () => {
     expect(normalizeEquipmentPayload(null).ok).toBe(false);
     expect(normalizeEquipmentPayload({}).ok).toBe(false);
