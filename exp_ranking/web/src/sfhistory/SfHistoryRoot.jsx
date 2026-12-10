@@ -16,7 +16,6 @@ import PeriodTabs from "./components/PeriodTabs.jsx";
 import SfHistoryChart from "./components/SfHistoryChart.jsx";
 import { REVAMP_AT } from "./starforceRevamp.js";
 import SummaryCards from "./components/SummaryCards.jsx";
-import WeekdayHeatmap from "./components/WeekdayHeatmap.jsx";
 import "./sfhistory.css";
 
 /**
@@ -333,17 +332,11 @@ export default function SfHistoryRoot() {
               )}
             </div>
 
-            {/* IMPL_PLAN_SH29 §4 (2026-08-06, user decision, reverses
-                IMPL_PLAN_SH11 §3-2 below): `periodSeries` (same slice the
-                chart/stats use), not `fullSeries` -- the heatmap now IS
-                connected to the period tab above. `WeekdayHeatmap.jsx`'s own
-                `heatmapSampleRange` note is what covers the "7D puts n=0-1
-                in most cells" concern SH-11 §3-2 originally raised.
-                ~~IMPL_PLAN_SH11 §3-2: `fullSeries` (never `periodSeries`) --
-                the heatmap is deliberately not connected to the period tab
-                above (7D would put n=1 in every cell).~~ (superseded by
-                SH-29 §4 above -- struck through, not deleted.) */}
-            <WeekdayHeatmap series={periodSeries} />
+            {/* IMPL_PLAN_SH62 D6 (2026-12-10, user decision): the weekday-by-hour
+                table is removed from this tab -- the revamped prices move once per
+                two weeks and no longer depend on weekday or hour. The component,
+                `weekdayStats.js` and the `sfhistory.heatmap.*` strings stay: the
+                cube tab still uses them. */}
           </>
         ) : null}
       </main>
