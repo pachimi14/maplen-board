@@ -1,4 +1,4 @@
-import { ASCENDANT_TIER_BY_CLEAR } from "./contract.js";
+import { ascendantTierTable } from "./contract.js";
 
 // LULU-145 (docs/IMPL_PLAN_RAFFLE_MANUAL_MODE.md): while the official API is
 // down, the party types its winnings in by hand. This pure function turns those
@@ -65,7 +65,7 @@ export function partySessionFromMembers(sortedMembers) {
  * `include` is returned masked to the items this boss can award (unchecked
  * values stay in the entries; calculateSettlement drops them via include).
  */
-export function buildManualClear({ boss, difficulty, partyOrder, include = {}, entriesByMemberId = {}, labels = {} } = {}) {
+export function buildManualClear({ boss, difficulty, partyOrder, include = {}, entriesByMemberId = {}, labels = {}, raffledAt } = {}) {
   const order = Array.isArray(partyOrder) ? partyOrder : [];
   const items = new Set(MANUAL_ITEM_KEYS_BY_BOSS[boss] || []);
   const difficulties = MANUAL_DIFFICULTIES_BY_BOSS[boss] || [];
@@ -113,7 +113,7 @@ export function buildManualClear({ boss, difficulty, partyOrder, include = {}, e
     clearId: "manual-" + bossKey + "-" + bossDifficulty.toLowerCase(),
     boss,
     bossDifficulty,
-    ascendantTier: ASCENDANT_TIER_BY_CLEAR[boss + ":" + bossDifficulty] || "",
+    ascendantTier: ascendantTierTable(raffledAt)[boss + ":" + bossDifficulty] || "",
     partyCount: order.length,
     // Every member counts as "has history": no roster-confirmation dialog.
     historyMemberIds: [...order],

@@ -7,9 +7,9 @@ const REWARD_CLASSIFICATIONS = new Set(["NESO", "POWER_CRYSTAL", "COIN", "EQUIPM
 const DROP_CATEGORIES = new Set(["COIN", "EQUIPMENT", "FT_ITEM"]);
 // Season 12 (2026-11-12) renamed the Ascendant layers to "Ascendant Tier 1".."10"
 // (docs/IMPL_PLAN_RAFFLE_ASCENDANT_S12.md). Must match server/raffle-api/normalizer.py
-// ASCENDANT_TIER_BY_BOSS exactly. Lucid Easy / Normal Guardian Angel Slime were removed by the
+// S12_ASCENDANT_TIER_BY_BOSS exactly. Lucid Easy / Normal Guardian Angel Slime were removed by the
 // official side; Lotus/Damien (Tier 1, 2) are intentionally not distribution targets.
-export const ASCENDANT_TIER_BY_CLEAR = Object.freeze({
+export const S12_ASCENDANT_TIER_BY_CLEAR = Object.freeze({
   "LUCID:NORMAL": "Ascendant Tier 3",
   "WILL:EASY": "Ascendant Tier 4",
   "LUCID:HARD": "Ascendant Tier 5",
@@ -19,6 +19,23 @@ export const ASCENDANT_TIER_BY_CLEAR = Object.freeze({
   "GLOOM:NORMAL": "Ascendant Tier 8",
   "GLOOM:CHAOS": "Ascendant Tier 10",
 });
+// Season-keyed lookup (docs/IMPL_PLAN_RAFFLE_S13_1.md). The official layers reuse the same IDs and
+// names across seasons, so only raffledAt can tell which table applies. Entries are
+// [first raffledAt of the season, table], ascending. raffledAt is always YYYY-MM-DDTHH:MM:SSZ, so
+// plain string comparison orders by date. S13-1 registers Season 12 only: every raffledAt falls
+// into it. Must match server/raffle-api/normalizer.py SEASON_TIER_TABLES.
+export const SEASON_TIER_TABLES = Object.freeze([
+  Object.freeze(["", S12_ASCENDANT_TIER_BY_CLEAR]),
+]);
+
+/** Tier table of the latest season whose start <= raffledAt. */
+export function ascendantTierTable(raffledAt) {
+  let table = SEASON_TIER_TABLES[0][1];
+  for (const [start, seasonTable] of SEASON_TIER_TABLES) {
+    if (start <= raffledAt) table = seasonTable;
+  }
+  return table;
+}
 const INTEGER_PATTERN = /^\d+$/;
 const ITEM_ICON_PATTERN = /^https:\/\/api-static\.msu\.io\/itemimages\/[A-Za-z0-9_./-]+$/;
 const WALLET_PATTERN = /^0x[0-9a-fA-F]{40}$/;
@@ -70,7 +87,7 @@ function normalizedExcludedRewards(value) {
   return result;
 }
 
-export function normalizeJobPayload(payload) {
+export function normalizeJobPayload(payload, raffledAt) {
   if (!payload || payload.schemaVersion !== RAFFLE_SCHEMA_VERSION || payload.classificationVersion !== RAFFLE_CLASSIFICATION_VERSION || !RAFFLE_JOB_STATUSES.includes(payload.status)) {
     return { ok: false, code: "invalidFormat" };
   }
@@ -95,13 +112,14 @@ export function normalizeJobPayload(payload) {
   // 2 bosses [Lucid/Will] + 1 difficulty x 1 boss [Slime, Chaos-only -- LULU-141] + 2 difficulties
   // x 1 boss [Gloom, Normal/Chaos]) = 54.
   if (!Array.isArray(payload.clears) || payload.clears.length > 54) return { ok: false, code: "invalidClears" };
+  const tierTable = ascendantTierTable(raffledAt);
   const clearIds = new Set();
   const dropIds = new Set();
   const normalizedClears = [];
   for (const clear of payload.clears) {
     const registeredCount = Array.isArray(clear?.members) ? clear.members.length : 0;
     const clearKey = clear?.boss + ":" + clear?.bossDifficulty;
-    const expectedAscendantTier = ASCENDANT_TIER_BY_CLEAR[clearKey];
+    const expectedAscendantTier = tierTable[clearKey];
     // A given boss+difficulty+partyCount may legitimately produce multiple independent clear
     // candidates (e.g. two disjoint one-hour parties both clearing at the same official party
     // size -- docs/IMPL_PLAN_RAFFLE_MULTI_CLEAR.md), so uniqueness is keyed on clearId alone.

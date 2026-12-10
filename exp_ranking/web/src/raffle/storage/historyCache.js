@@ -26,14 +26,14 @@ export function loadRaffleHistoryCache(round, assetKeys, { backend, now = Date.n
   if (!entry || !Number.isFinite(entry.savedAt) || !Number.isFinite(entry.expiresAt) || now >= entry.expiresAt || now < entry.savedAt) {
     return { ok: false, code: "miss" };
   }
-  const normalized = normalizeJobPayload(entry.data);
+  const normalized = normalizeJobPayload(entry.data, round);
   return normalized.ok
     ? { ok: true, code: "hit", data: normalized.data, savedAt: entry.savedAt }
     : { ok: false, code: "invalid" };
 }
 
 export function saveRaffleHistoryCache(round, assetKeys, data, { backend, now = Date.now() } = {}) {
-  const normalized = normalizeJobPayload(data);
+  const normalized = normalizeJobPayload(data, round);
   if (!normalized.ok) return normalized;
   const storage = backendOrDefault(backend);
   const entries = readEntries(storage);

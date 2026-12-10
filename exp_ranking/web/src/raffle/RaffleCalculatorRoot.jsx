@@ -540,6 +540,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
     boss: activeClearBoss,
     difficulty: manualBoss.difficulty,
     partyOrder: session.partyOrder,
+    raffledAt: targetRound,
     include: manualBoss.include,
     entriesByMemberId: Object.fromEntries(session.partyOrder.map((memberId) => [memberId, manualBoss.entriesByAssetKey[session.memberMap[memberId]?.assetKey]])),
     labels: { equipment: t("raffle.item_equipment"), box: t("raffle.item_box") },

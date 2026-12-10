@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ASCENDANT_TIER_BY_CLEAR, RAFFLE_CLASSIFICATION_VERSION, normalizeJobPayload } from "./contract.js";
+import { S12_ASCENDANT_TIER_BY_CLEAR as ASCENDANT_TIER_BY_CLEAR, RAFFLE_CLASSIFICATION_VERSION, normalizeJobPayload } from "./contract.js";
 
 function payload(overrides = {}) {
   return {
