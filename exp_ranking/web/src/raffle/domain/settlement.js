@@ -1,6 +1,6 @@
 import { allocateDistribution, resolveDistributionRules } from "./distributionRules.js";
 
-const BOSSES = new Set(["LUCID", "WILL", "SLIME", "GLOOM"]);
+const BOSSES = new Set(["LUCID", "WILL", "SLIME", "GLOOM", "VERUS"]);
 // LULU-144: "BOX" (Ring Box) is a Web-side category -- the API still sends it
 // as EQUIPMENT and domain/boxDrops.js re-tags it before calculation.
 const DROP_CATEGORIES = new Set(["COIN", "EQUIPMENT", "FT_ITEM", "BOX"]);

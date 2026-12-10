@@ -1,6 +1,6 @@
 export const RAFFLE_SCHEMA_VERSION = 3;
-export const RAFFLE_CLASSIFICATION_VERSION = 6;
-export const RAFFLE_BOSSES = Object.freeze(["LUCID", "WILL", "SLIME", "GLOOM"]);
+export const RAFFLE_CLASSIFICATION_VERSION = 7;
+export const RAFFLE_BOSSES = Object.freeze(["LUCID", "WILL", "SLIME", "GLOOM", "VERUS"]);
 export const RAFFLE_JOB_STATUSES = Object.freeze(["queued", "resolving", "fetching", "normalizing", "complete", "partial", "error", "cancelled"]);
 const RESULT_OUTCOMES = new Set(["WIN", "LOSE", "UNKNOWN"]);
 const REWARD_CLASSIFICATIONS = new Set(["NESO", "POWER_CRYSTAL", "COIN", "EQUIPMENT", "FT_ITEM", "ASCENDANT_NESO", "OTHER", "UNKNOWN"]);
@@ -19,13 +19,30 @@ export const S12_ASCENDANT_TIER_BY_CLEAR = Object.freeze({
   "GLOOM:NORMAL": "Ascendant Tier 8",
   "GLOOM:CHAOS": "Ascendant Tier 10",
 });
+// Season 13 (2026-12-10; https://msu.io/maplestoryn/news/events/3599849) reuses the layer names
+// "Ascendant Tier 1".."10" with different bosses (docs/IMPL_PLAN_RAFFLE_S13_2.md); the first raffle
+// round on this table is 2026-12-17T00:00:00Z. Must match server/raffle-api/normalizer.py
+// S13_ASCENDANT_TIER_BY_BOSS exactly. Verus Hilla has no coin; Tiers 6-10 award NESO only.
+export const S13_ASCENDANT_TIER_BY_CLEAR = Object.freeze({
+  "LUCID:NORMAL": "Ascendant Tier 1",
+  "WILL:EASY": "Ascendant Tier 2",
+  "LUCID:HARD": "Ascendant Tier 3",
+  "WILL:NORMAL": "Ascendant Tier 4",
+  "WILL:HARD": "Ascendant Tier 5",
+  "SLIME:CHAOS": "Ascendant Tier 6",
+  "GLOOM:NORMAL": "Ascendant Tier 7",
+  "VERUS:NORMAL": "Ascendant Tier 8",
+  "GLOOM:CHAOS": "Ascendant Tier 9",
+  "VERUS:HARD": "Ascendant Tier 10",
+});
 // Season-keyed lookup (docs/IMPL_PLAN_RAFFLE_S13_1.md). The official layers reuse the same IDs and
 // names across seasons, so only raffledAt can tell which table applies. Entries are
 // [first raffledAt of the season, table], ascending. raffledAt is always YYYY-MM-DDTHH:MM:SSZ, so
-// plain string comparison orders by date. S13-1 registers Season 12 only: every raffledAt falls
-// into it. Must match server/raffle-api/normalizer.py SEASON_TIER_TABLES.
+// plain string comparison orders by date. Rounds before 2026-12-17 resolve to Season 12.
+// Must match server/raffle-api/normalizer.py SEASON_TIER_TABLES.
 export const SEASON_TIER_TABLES = Object.freeze([
   Object.freeze(["", S12_ASCENDANT_TIER_BY_CLEAR]),
+  Object.freeze(["2026-12-17T00:00:00Z", S13_ASCENDANT_TIER_BY_CLEAR]),
 ]);
 
 const RAFFLED_AT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -117,8 +134,8 @@ export function normalizeJobPayload(payload, raffledAt) {
 
   // Up to 6 party sizes per boss/difficulty (LULU-096 independent clusters) x (3 difficulties x
   // 2 bosses [Lucid/Will] + 1 difficulty x 1 boss [Slime, Chaos-only -- LULU-141] + 2 difficulties
-  // x 1 boss [Gloom, Normal/Chaos]) = 54.
-  if (!Array.isArray(payload.clears) || payload.clears.length > 54) return { ok: false, code: "invalidClears" };
+  // x 1 boss [Gloom, Normal/Chaos] + 2 difficulties x 1 boss [Verus Hilla, Normal/Hard -- S13]) = 66.
+  if (!Array.isArray(payload.clears) || payload.clears.length > 66) return { ok: false, code: "invalidClears" };
   const tierTable = ascendantTierTable(raffledAt);
   if (!tierTable) return { ok: false, code: "invalidRaffledAt" };
   const clearIds = new Set();

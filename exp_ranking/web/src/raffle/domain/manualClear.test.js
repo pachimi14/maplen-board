@@ -300,10 +300,27 @@ describe("Season 12 manual difficulties", () => {
 });
 });
 
-describe("buildManualClear season lookup (S13-1)", () => {
-  it.each(["2026-11-19T00:00:00Z", "2026-12-10T00:00:00Z", "2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"])("tags Hard Will with Ascendant Tier 7 for %s", (raffledAt) => {
+describe("buildManualClear season lookup (S13-1/S13-2)", () => {
+  it.each([["2026-11-19T00:00:00Z", "Ascendant Tier 7"], ["2026-12-10T00:00:00Z", "Ascendant Tier 7"], ["2026-12-17T00:00:00Z", "Ascendant Tier 5"], ["2027-01-07T00:00:00Z", "Ascendant Tier 5"]])("tags Hard Will for %s with %s", (raffledAt, tier) => {
     const built = buildManualClear({ boss: "WILL", difficulty: "HARD", partyOrder: ["member-1"], include: DEFAULT_INCLUDE, raffledAt });
-    expect(built.clear.ascendantTier).toBe("Ascendant Tier 7");
+    expect(built.clear.ascendantTier).toBe(tier);
+  });
+
+  it("tags Verus Hilla Normal/Hard with Tier 8/10 from 2026-12-17 and leaves it empty in Season 12", () => {
+    const verus = (difficulty, raffledAt) => buildManualClear({ boss: "VERUS", difficulty, partyOrder: ["member-1"], include: DEFAULT_INCLUDE, raffledAt }).clear;
+    expect(verus("NORMAL", "2026-12-17T00:00:00Z").ascendantTier).toBe("Ascendant Tier 8");
+    expect(verus("HARD", "2026-12-17T00:00:00Z").ascendantTier).toBe("Ascendant Tier 10");
+    expect(verus("HARD", "2026-12-10T00:00:00Z").ascendantTier).toBe("");
+  });
+
+  it("gives Verus Hilla only boss NESO / Ascendant NESO / Box, Normal and Hard, defaulting to Hard", () => {
+    expect(MANUAL_DIFFICULTIES_BY_BOSS.VERUS).toEqual(["NORMAL", "HARD"]);
+    expect(MANUAL_ITEM_KEYS_BY_BOSS.VERUS).toEqual(["bossNeso", "ascendantNeso", "box"]);
+    expect(MANUAL_ITEM_KEYS_BY_BOSS.GLOOM).toContain("powerCrystal");
+    const { clear } = buildManualClear({ boss: "VERUS", difficulty: "BOGUS", partyOrder: ["member-1"], include: DEFAULT_INCLUDE, raffledAt: "2026-12-17T00:00:00Z", entriesByMemberId: { "member-1": { bossNeso: "5", powerCrystalAmount: "9", coinQuantity: "3", ascendantNeso: "7", box: [{ rowId: "1", name: "Ring Box" }] } } });
+    expect(clear.bossDifficulty).toBe("HARD");
+    expect(clear.members[0]).toMatchObject({ bossNeso: "5", powerCrystalAmount: "0", ascendantNeso: "7" });
+    expect(clear.members[0].drops.map((drop) => drop.category)).toEqual(["BOX"]);
   });
 });
 

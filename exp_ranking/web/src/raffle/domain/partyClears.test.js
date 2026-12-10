@@ -23,6 +23,8 @@ describe("formatPartyClearTitle", () => {
     ["WILL", "EASY", "Ascendant Tier 4", "Easy Will + Ascendant Tier 4"],
     ["WILL", "NORMAL", "Ascendant Tier 6", "Normal Will + Ascendant Tier 6"],
     ["WILL", "HARD", "Ascendant Tier 7", "Hard Will + Ascendant Tier 7"],
+    ["VERUS", "NORMAL", "Ascendant Tier 8", "Normal Verus Hilla + Ascendant Tier 8"],
+    ["VERUS", "HARD", "Ascendant Tier 10", "Hard Verus Hilla + Ascendant Tier 10"],
   ])("combines %s %s with its Ascendant tier", (boss, bossDifficulty, ascendantTier, expected) => {
     expect(formatPartyClearTitle({ boss, bossDifficulty, ascendantTier })).toBe(expected);
   });
@@ -225,5 +227,13 @@ describe("Party Clear candidates", () => {
       { memberId: "member-5", payment: "0", receipt: "66666" },
       { memberId: "member-6", payment: "333334", receipt: "0" },
     ]);
+  });
+});
+describe("Verus Hilla clears (S13-2)", () => {
+  it("is a candidate and sorts after Gloom in the boss groups", () => {
+    const verus = clear({ clearId: "v", boss: "VERUS", bossDifficulty: "HARD", ascendantTier: "Ascendant Tier 10", partyCount: 2 });
+    const gloom = clear({ clearId: "g", boss: "GLOOM", bossDifficulty: "CHAOS", ascendantTier: "Ascendant Tier 9", partyCount: 2 });
+    expect(isPartyClearCandidate(verus, ["member-1", "member-2"])).toBe(true);
+    expect(groupPartyClearCandidates([verus, gloom]).map((group) => group.boss)).toEqual(["GLOOM", "VERUS"]);
   });
 });

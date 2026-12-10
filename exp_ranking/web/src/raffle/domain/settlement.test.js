@@ -360,6 +360,13 @@ describe("calculateSettlement", () => {
     expect(result.ok).toBe(true);
     expect(result.errors).toBeUndefined();
   });
+
+  // docs/IMPL_PLAN_RAFFLE_S13_2.md: Verus Hilla settles with no invalid_boss error.
+  it("accepts VERUS as a valid distribution-target boss", () => {
+    const result = calculateSettlement(clearInput({ boss: "VERUS" }));
+    expect(result.ok).toBe(true);
+    expect(result.errors).toBeUndefined();
+  });
 });
 
 // docs/IMPL_PLAN_RAFFLE_EXTRA_REWARD.md: extra reward is NESO already

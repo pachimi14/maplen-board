@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { S12_ASCENDANT_TIER_BY_CLEAR as ASCENDANT_TIER_BY_CLEAR, RAFFLE_CLASSIFICATION_VERSION, SEASON_TIER_TABLES, ascendantTierTable, normalizeJobPayload } from "./contract.js";
+import { S12_ASCENDANT_TIER_BY_CLEAR as ASCENDANT_TIER_BY_CLEAR, RAFFLE_BOSSES, RAFFLE_CLASSIFICATION_VERSION, SEASON_TIER_TABLES, ascendantTierTable, normalizeJobPayload } from "./contract.js";
 
 // raffledAt is required (S13-2); every test below that is not about the season picks a Season 12 round.
 const S12_RAFFLED_AT = "2026-12-10T00:00:00Z";
@@ -186,13 +186,16 @@ describe("normalizeJobPayload", () => {
     expect(result.data.clears[0].excludedRewards).toEqual([{ name: "Sealed Nodestone", quantity: "2" }]);
   });
 
-  it("accepts the repository shared weekly contract fixture", () => {
-    const fixtureUrl = new URL("../../../../../testdata/raffle/v1/cases/fixture-lucid.json", import.meta.url);
+  it.each([
+    ["fixture-lucid.json", ["LUCID", "WILL", "SLIME", "GLOOM"]],
+    ["fixture-lucid-s13.json", ["LUCID", "WILL", "SLIME", "GLOOM", "VERUS", "VERUS"]],
+  ])("accepts the repository shared weekly contract fixture %s", (caseFile, bosses) => {
+    const fixtureUrl = new URL("../../../../../testdata/raffle/v1/cases/" + caseFile, import.meta.url);
     const fixture = JSON.parse(readFileSync(fixtureUrl, "utf8"));
-    const result = normalize(fixture.expectedJob);
+    const result = normalize(fixture.expectedJob, fixture.request.raffledAt);
     expect(result.ok).toBe(true);
-    expect(result.data.clears.map((clear) => clear.boss)).toEqual(["LUCID", "WILL", "SLIME", "GLOOM"]);
-    expect(result.data.clears.map((clear) => clear.excludedRewards)).toEqual([[], [], [], []]);
+    expect(result.data.clears.map((clear) => clear.boss)).toEqual(bosses);
+    expect(result.data.clears.map((clear) => clear.excludedRewards)).toEqual(bosses.map(() => []));
     expect(result.data.memberWallets).toEqual({ "member-1": "0x0b89e0acd94a1998c9c7c7ba707d8e639cd44135" });
   });
 });
@@ -239,7 +242,7 @@ describe("normalizeJobPayload memberWallets (LULU-069/LULU-103)", () => {
       "GLOOM:NORMAL": "Ascendant Tier 8",
       "GLOOM:CHAOS": "Ascendant Tier 10",
     });
-    expect(RAFFLE_CLASSIFICATION_VERSION).toBe(6);
+    expect(RAFFLE_CLASSIFICATION_VERSION).toBe(7);
   });
 
   it("rejects pre-Season 12 tier names, Lucid Easy, and Tier 10 on a non-Gloom-Chaos clear", () => {
@@ -268,17 +271,18 @@ describe("normalizeJobPayload memberWallets (LULU-069/LULU-103)", () => {
     expect(normalize(lucid).code).toBe("invalidClear");
   });
 
-  it("caps clears at 54", () => {
+  it("caps clears at 66", () => {
     const base = payload().clears[0];
     const many = (count) => Array.from({ length: count }, (_, index) => ({ ...base, clearId: "c" + index, members: base.members.map((member) => ({ ...member, drops: member.drops.map((drop) => ({ ...drop, dropId: drop.dropId + "-" + index })) })) }));
-    expect(normalize(payload({ clears: many(54) })).ok).toBe(true);
-    expect(normalize(payload({ clears: many(55) })).code).toBe("invalidClears");
+    expect(normalize(payload({ clears: many(66) })).ok).toBe(true);
+    expect(normalize(payload({ clears: many(67) })).code).toBe("invalidClears");
   });
+
 });
 
-// docs/IMPL_PLAN_RAFFLE_S13_1.md: the season selector returns the Season 12 table for every
-// raffledAt. The server test (test_ascendant_layer_vocabulary.py) pins the same eight entries.
-describe("ascendantTierTable (S13-1)", () => {
+// docs/IMPL_PLAN_RAFFLE_S13_1.md / S13_2.md: season selection by raffledAt. The server test
+// (test_ascendant_layer_vocabulary.py) pins the same entries. Expected values are literals.
+describe("ascendantTierTable (S13-1/S13-2)", () => {
   const PINNED_SEASON_12_TABLE = {
     "LUCID:NORMAL": "Ascendant Tier 3",
     "WILL:EASY": "Ascendant Tier 4",
@@ -289,20 +293,46 @@ describe("ascendantTierTable (S13-1)", () => {
     "GLOOM:NORMAL": "Ascendant Tier 8",
     "GLOOM:CHAOS": "Ascendant Tier 10",
   };
+  const PINNED_SEASON_13_TABLE = {
+    "LUCID:NORMAL": "Ascendant Tier 1",
+    "WILL:EASY": "Ascendant Tier 2",
+    "LUCID:HARD": "Ascendant Tier 3",
+    "WILL:NORMAL": "Ascendant Tier 4",
+    "WILL:HARD": "Ascendant Tier 5",
+    "SLIME:CHAOS": "Ascendant Tier 6",
+    "GLOOM:NORMAL": "Ascendant Tier 7",
+    "VERUS:NORMAL": "Ascendant Tier 8",
+    "GLOOM:CHAOS": "Ascendant Tier 9",
+    "VERUS:HARD": "Ascendant Tier 10",
+  };
 
-  it.each(["2026-11-19T00:00:00Z", "2026-12-10T00:00:00Z", "2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"])("returns the Season 12 table for %s", (raffledAt) => {
+  it.each(["2026-11-19T00:00:00Z", "2026-12-10T00:00:00Z", "2026-12-16T23:59:59Z"])("returns the 8-entry Season 12 table for %s", (raffledAt) => {
     expect(ascendantTierTable(raffledAt)).toEqual(PINNED_SEASON_12_TABLE);
+    expect(Object.keys(ascendantTierTable(raffledAt))).toHaveLength(8);
   });
 
-  it("registers Season 12 only and keeps the classification version at 6", () => {
-    expect(SEASON_TIER_TABLES).toHaveLength(1);
-    expect(RAFFLE_CLASSIFICATION_VERSION).toBe(6);
+  it.each(["2026-12-17T00:00:00Z", "2026-12-24T00:00:00Z", "2027-01-07T00:00:00Z"])("returns the 10-entry Season 13 table for %s", (raffledAt) => {
+    expect(ascendantTierTable(raffledAt)).toEqual(PINNED_SEASON_13_TABLE);
+    expect(Object.keys(ascendantTierTable(raffledAt))).toHaveLength(10);
   });
 
-  it("validates the same payload for every raffledAt", () => {
-    for (const raffledAt of ["2026-11-19T00:00:00Z", "2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"]) {
-      expect(normalize(payload(), raffledAt).ok).toBe(true);
-    }
+  it("registers Season 12 and Season 13, classification version 7, and VERUS as a boss", () => {
+    expect(SEASON_TIER_TABLES).toHaveLength(2);
+    expect(RAFFLE_CLASSIFICATION_VERSION).toBe(7);
+    expect(RAFFLE_BOSSES).toEqual(["LUCID", "WILL", "SLIME", "GLOOM", "VERUS"]);
+  });
+
+  const verusClear = (clearId, bossDifficulty, ascendantTier) => ({ clearId, boss: "VERUS", bossDifficulty, ascendantTier, partyCount: 1, historyMemberIds: ["member-1"], complete: true, members: [{ memberId: "member-1", bossNeso: "1", powerCrystalAmount: "0", ascendantNeso: "0", drops: [] }] });
+
+  it("accepts Verus Hilla Tier 8/10 in Season 13 and rejects it in Season 12", () => {
+    const value = payload({ clears: [verusClear("v-normal", "NORMAL", "Ascendant Tier 8"), verusClear("v-hard", "HARD", "Ascendant Tier 10")] });
+    expect(normalize(value, "2026-12-17T00:00:00Z").ok).toBe(true);
+    expect(normalize(value, "2026-12-10T00:00:00Z").code).toBe("invalidClear");
+  });
+
+  it("rejects a Season 12 Lucid Hard Tier 5 clear from 2026-12-17 and accepts it before", () => {
+    expect(normalize(payload(), "2026-12-10T00:00:00Z").ok).toBe(true);
+    expect(normalize(payload(), "2026-12-17T00:00:00Z").code).toBe("invalidClear");
   });
 });
 
