@@ -270,6 +270,10 @@ def equipment(request: Request) -> JSONResponse:
                 # response is unchanged. `[]` for items.json snapshots
                 # generated before SH9 (no new-field crash on stale data).
                 "aliases": item.get("aliases", []),
+                # IMPL_PLAN_SH66: official item-group classification
+                # (level band / set / part), passed through as-is.
+                # `None` for an entry without one.
+                "group": item.get("group"),
             }
         )
 

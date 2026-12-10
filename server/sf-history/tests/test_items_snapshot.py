@@ -46,3 +46,28 @@ def test_four_added_items_present_with_max_star_22_and_single_alias():
 def test_max_star_is_20_or_22_everywhere():
     for it in _items():
         assert it["maxStar"] in (20, 22), (it["itemId"], it["maxStar"])
+
+
+def test_every_entry_has_group_with_three_nonempty_strings():
+    for it in _items():
+        group = it.get("group")
+        assert isinstance(group, dict), it["itemId"]
+        for key in ("equipLevelType", "equipType", "equipPartType"):
+            assert isinstance(group.get(key), str) and group[key], (it["itemId"], key)
+
+
+def test_set_counts_match_plan_sh66():
+    from collections import Counter
+
+    counts = Counter(it["group"]["equipType"] for it in _items())
+    assert counts == {
+        "BOSS_ARCANE_UMBRA_SET": 7,
+        "BOSS_BOSS_ACCESSORY_SET": 6,
+        "BOSS_ABSOLAB_SET": 5,
+        "BOSS_PITCHED_BOSS_SET": 5,
+        "BOSS_CYGNUS_SET": 4,
+        "BOSS_ROYAL_VON_LEON_SET": 4,
+        "BOSS_ROOT_ABYSS_SET": 3,
+        "NORMAL_TWILIGHT_MARK": 3,
+        "NORMAL": 1,
+    }
