@@ -24,6 +24,7 @@ import {
   withDeltas,
 } from "./series.js";
 import { expectedStarforceCostExact } from "../starforce.js";
+import { expectedStarforceCostRevamp, REVAMP_AT } from "../starforceRevamp.js";
 
 // A flat, plausible price for every star 0..21 -- exact values do not
 // matter for most of these tests (only that they are consistent).
@@ -499,5 +500,56 @@ describe("buildExpectedSeries / computeCurrentExpected options (IMPL_PLAN_SH58 D
     const base = computeCurrentExpected(PRICES, 15, 22);
     expect(computeCurrentExpected(PRICES, 15, 22, { withoutStarCatch: false })).toBe(base);
     expect(computeCurrentExpected(PRICES, 15, 22, { withoutStarCatch: 1 })).toBe(base);
+  });
+});
+
+describe("buildExpectedSeries / computeCurrentExpected revamp options (IMPL_PLAN_SH62 D3)", () => {
+  const PRICES = Array.from({ length: 25 }, (_, i) => 100000 + i * 50000);
+  const mk = (date, scale = 1) => ({ date, prices: PRICES.map((p) => p * scale) });
+  const POINTS = [
+    mk("2026-12-09T08:00:00Z", 1),
+    mk("2026-12-09T16:00:00Z", 1.1),
+    mk("2026-12-10T00:00:00Z", 1.2),
+    mk("2026-12-10T04:00:00Z", 1.3),
+  ];
+
+  it("with revampAt: points before it are === the no-options result, points from it use the revamp rules", () => {
+    const plain = buildExpectedSeries(POINTS, 0, 22);
+    const switched = buildExpectedSeries(POINTS, 0, 22, { revampAt: REVAMP_AT });
+    expect(switched[0].expected).toBe(plain[0].expected);
+    expect(switched[1].expected).toBe(plain[1].expected);
+    expect(switched[2].expected).toBe(expectedStarforceCostRevamp({ startStar: 0, targetStar: 22, sfPrices: POINTS[2].prices }));
+    expect(switched[3].expected).toBe(expectedStarforceCostRevamp({ startStar: 0, targetStar: 22, sfPrices: POINTS[3].prices }));
+    expect(switched[2].expected).not.toBe(plain[2].expected);
+  });
+
+  it("without revampAt the result equals the explicit old path for every point", () => {
+    const plain = buildExpectedSeries(POINTS, 0, 22);
+    POINTS.forEach((p, i) => {
+      expect(plain[i].expected).toBe(
+        expectedStarforceCostExact({ startStar: 0, targetStar: 22, sfPrices: p.prices, withoutStarCatch: false }),
+      );
+    });
+    expect(buildExpectedSeries(POINTS, 0, 22, {})).toEqual(plain);
+  });
+
+  it("a revamp-era point missing a needed price is null; flags pass through", () => {
+    const holey = { ...mk("2026-12-10T08:00:00Z"), provisional: true, asOf: "2026-12-10T08:03:00Z", closed: false };
+    holey.prices[12] = null;
+    const [row] = buildExpectedSeries([holey], 0, 22, { revampAt: REVAMP_AT });
+    expect(row).toEqual({ date: holey.date, expected: null, provisional: true, asOf: "2026-12-10T08:03:00Z", closed: false });
+  });
+
+  it("computeCurrentExpected: revamp true uses the revamp rules, otherwise the old path", () => {
+    const base = computeCurrentExpected(PRICES, 0, 22);
+    expect(computeCurrentExpected(PRICES, 0, 22, { revamp: true })).toBe(
+      expectedStarforceCostRevamp({ startStar: 0, targetStar: 22, sfPrices: PRICES }),
+    );
+    expect(computeCurrentExpected(PRICES, 0, 22, { revamp: false })).toBe(base);
+    expect(computeCurrentExpected(PRICES, 0, 22, {})).toBe(base);
+    const holey = [...PRICES];
+    holey[3] = null;
+    expect(computeCurrentExpected(holey, 0, 22, { revamp: true })).toBeNull();
+    expect(computeCurrentExpected(null, 0, 22, { revamp: true })).toBeNull();
   });
 });

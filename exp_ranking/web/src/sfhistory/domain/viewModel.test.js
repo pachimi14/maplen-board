@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 import { buildScreenModel, isRangeReady } from "./viewModel.js";
 import { buildExpectedSeries, defaultPresetForMaxStar } from "./series.js";
+import { expectedStarforceCostRevamp } from "../starforceRevamp.js";
 
 const READY_PRICES_POINTS = [{ date: "2026-01-01T00:00:00Z", prices: Array.from({ length: 22 }, (_, i) => 1000 + i * 10) }];
 const READY_LATEST_PRICES = Array.from({ length: 22 }, (_, i) => 1000 + i * 10);
@@ -263,3 +264,25 @@ function flatPricesWithGapAt(index) {
   prices[index] = null;
   return prices;
 }
+
+describe("buildScreenModel revamp switch (IMPL_PLAN_SH62)", () => {
+  const prices = Array.from({ length: 25 }, (_, i) => 100000 + i * 50000);
+  const points = [
+    { date: "2026-12-09T16:00:00Z", prices },
+    { date: "2026-12-10T00:00:00Z", prices },
+  ];
+  it("series switches at 2026-12-10T00:00Z and the current value uses the revamp rules", () => {
+    const model = buildScreenModel({
+      range: { startStar: 0, targetStar: 22 },
+      period: "150D",
+      pricesState: { status: "ready", points },
+      latestState: { status: "ready", prices },
+    });
+    const old = buildExpectedSeries(points, 0, 22);
+    expect(model.fullSeries[0].expected).toBe(old[0].expected);
+    expect(model.fullSeries[1].expected).toBe(
+      expectedStarforceCostRevamp({ startStar: 0, targetStar: 22, sfPrices: prices }),
+    );
+    expect(model.currentExpected).toBe(model.fullSeries[1].expected);
+  });
+});

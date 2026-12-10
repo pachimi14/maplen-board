@@ -7,6 +7,9 @@
 // golden-tested copy from ./starforce.js (SH-4) -- this file does not
 // reimplement any part of the cost calculation itself (design §8).
 import { expectedStarforceCostExact, requiredPriceStars, STAR_FORCE_MAX } from "../starforce.js";
+// IMPL_PLAN_SH62: the Dec 10 revamp rules live in their own file; they are
+// only reached when a caller passes `options.revampAt` / `options.revamp`.
+import { expectedStarforceCostRevamp, requiredPriceStarsRevamp } from "../starforceRevamp.js";
 
 const BUCKETS_PER_DAY = 6; // 4h buckets (design §9)
 
@@ -166,8 +169,21 @@ export function buildExpectedSeries(points, startStar, targetStar, options) {
   // changes anything. Omitted -> exactly the previous behaviour.
   const withoutStarCatch = options?.withoutStarCatch === true;
   const required = requiredPriceStars(startStar, targetStar);
+  // IMPL_PLAN_SH62 D3: `options.revampAt` (ISO UTC string) -- a point whose
+  // `date` is at or after it is calculated with the revamp rules. Omitted ->
+  // every point takes the old path below, exactly as before.
+  const revampAtMs = typeof options?.revampAt === "string" ? Date.parse(options.revampAt) : NaN;
+  const requiredRevamp = Number.isFinite(revampAtMs) ? requiredPriceStarsRevamp(startStar, targetStar) : null;
   return points.map((point) => {
     const prices = point?.prices ?? [];
+    if (requiredRevamp && Date.parse(point?.date) >= revampAtMs) {
+      const provisional = point?.provisional === true;
+      const asOf = provisional && typeof point?.asOf === "string" ? point.asOf : null;
+      const closed = point?.closed !== false;
+      const complete = requiredRevamp.every((star) => prices[star] != null);
+      const expected = complete ? expectedStarforceCostRevamp({ startStar, targetStar, sfPrices: prices }) : null;
+      return { date: point.date, expected, provisional, asOf, closed };
+    }
     const hasAllRequired = required.every((star) => prices[star] != null);
     const provisional = point?.provisional === true;
     const asOf = provisional && typeof point?.asOf === "string" ? point.asOf : null;
@@ -194,6 +210,13 @@ export function buildExpectedSeries(points, startStar, targetStar, options) {
  */
 export function computeCurrentExpected(latestPrices, startStar, targetStar, options) {
   if (!Array.isArray(latestPrices)) return null;
+  // IMPL_PLAN_SH62 D3: `options.revamp === true` -> the revamp rules. Omitted
+  // -> the old path below, unchanged.
+  if (options?.revamp === true) {
+    const requiredRevamp = requiredPriceStarsRevamp(startStar, targetStar);
+    if (!requiredRevamp.every((star) => latestPrices[star] != null)) return null;
+    return expectedStarforceCostRevamp({ startStar, targetStar, sfPrices: latestPrices });
+  }
   const required = requiredPriceStars(startStar, targetStar);
   const hasAllRequired = required.every((star) => latestPrices[star] != null);
   if (!hasAllRequired) return null;

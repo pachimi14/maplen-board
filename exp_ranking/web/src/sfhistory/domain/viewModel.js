@@ -15,6 +15,7 @@
 import { buildExpectedSeries, computeCurrentExpected, computeStats, currentPercentile, sliceByPeriod } from "./series.js";
 import { fillLeadingPriceGaps } from "./priceGapFill.js";
 import { requiredPriceStars } from "../starforce.js";
+import { REVAMP_AT } from "../starforceRevamp.js";
 
 /**
  * `range` is only "ready" to feed into a starforce.js-backed function once
@@ -53,14 +54,14 @@ export function buildScreenModel({ range, period, pricesState, latestState }) {
     : { points: [], filledBands: [] };
 
   const fullSeries = rangeReady && pricesReady
-    ? buildExpectedSeries(filledPoints, range.startStar, range.targetStar)
+    ? buildExpectedSeries(filledPoints, range.startStar, range.targetStar, { revampAt: REVAMP_AT })
     : [];
 
   const periodSeries = sliceByPeriod(fullSeries, period);
   const stats = computeStats(periodSeries);
 
   const currentExpected = rangeReady && latestState?.status === "ready"
-    ? computeCurrentExpected(latestState.prices, range.startStar, range.targetStar)
+    ? computeCurrentExpected(latestState.prices, range.startStar, range.targetStar, { revamp: true })
     : null;
 
   const percentile = currentPercentile(periodSeries, currentExpected);
