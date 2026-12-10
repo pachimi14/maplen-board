@@ -40,8 +40,17 @@ SEASON_TIER_TABLES = (
 )
 
 
+RAFFLED_AT_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
 def ascendant_tier_table(raffled_at: str) -> dict:
-    """Returns the tier table of the latest season whose start <= raffled_at."""
+    """Returns the tier table of the latest season whose start <= raffled_at.
+
+    raffled_at is required and must be YYYY-MM-DDTHH:MM:SSZ: a missing or malformed value would
+    otherwise compare as "oldest" and silently select the oldest season's table.
+    """
+    if not isinstance(raffled_at, str) or not RAFFLED_AT_PATTERN.match(raffled_at):
+        raise ValueError("raffled_at must be YYYY-MM-DDTHH:MM:SSZ")
     table = SEASON_TIER_TABLES[0][1]
     for start, season_table in SEASON_TIER_TABLES:
         if start <= raffled_at:

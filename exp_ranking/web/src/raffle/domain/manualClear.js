@@ -113,7 +113,7 @@ export function buildManualClear({ boss, difficulty, partyOrder, include = {}, e
     clearId: "manual-" + bossKey + "-" + bossDifficulty.toLowerCase(),
     boss,
     bossDifficulty,
-    ascendantTier: ascendantTierTable(raffledAt)[boss + ":" + bossDifficulty] || "",
+    ascendantTier: (ascendantTierTable(raffledAt) || {})[boss + ":" + bossDifficulty] || "",
     partyCount: order.length,
     // Every member counts as "has history": no roster-confirmation dialog.
     historyMemberIds: [...order],

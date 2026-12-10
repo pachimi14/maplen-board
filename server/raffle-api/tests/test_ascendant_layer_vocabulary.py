@@ -160,3 +160,12 @@ def test_season_selector_returns_the_season_12_table_for_every_raffled_at(raffle
     from normalizer import ascendant_tier_table
 
     assert ascendant_tier_table(raffled_at) == PINNED_SEASON_12_TABLE
+
+
+@pytest.mark.parametrize("raffled_at", [None, "", "2026-12-10", "2026-12-10T00:00:00", "2026-12-10T00:00:00+00:00", "not a date", 20261210])
+def test_season_selector_requires_a_well_formed_raffled_at(raffled_at: object) -> None:
+    # S13-2: a missing/malformed raffledAt must not silently select a season's table.
+    from normalizer import ascendant_tier_table
+
+    with pytest.raises(ValueError):
+        ascendant_tier_table(raffled_at)  # type: ignore[arg-type]

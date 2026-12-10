@@ -28,8 +28,15 @@ export const SEASON_TIER_TABLES = Object.freeze([
   Object.freeze(["", S12_ASCENDANT_TIER_BY_CLEAR]),
 ]);
 
-/** Tier table of the latest season whose start <= raffledAt. */
+const RAFFLED_AT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+/**
+ * Tier table of the latest season whose start <= raffledAt, or null when raffledAt is missing or
+ * not YYYY-MM-DDTHH:MM:SSZ (it would otherwise compare as "oldest" and silently pick the oldest
+ * season's table).
+ */
 export function ascendantTierTable(raffledAt) {
+  if (typeof raffledAt !== "string" || !RAFFLED_AT_PATTERN.test(raffledAt)) return null;
   let table = SEASON_TIER_TABLES[0][1];
   for (const [start, seasonTable] of SEASON_TIER_TABLES) {
     if (start <= raffledAt) table = seasonTable;
@@ -113,6 +120,7 @@ export function normalizeJobPayload(payload, raffledAt) {
   // x 1 boss [Gloom, Normal/Chaos]) = 54.
   if (!Array.isArray(payload.clears) || payload.clears.length > 54) return { ok: false, code: "invalidClears" };
   const tierTable = ascendantTierTable(raffledAt);
+  if (!tierTable) return { ok: false, code: "invalidRaffledAt" };
   const clearIds = new Set();
   const dropIds = new Set();
   const normalizedClears = [];

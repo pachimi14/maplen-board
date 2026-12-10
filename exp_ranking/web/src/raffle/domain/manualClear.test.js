@@ -6,6 +6,8 @@ import { calculateSettlement } from "./settlement.js";
 
 // Same default include as RaffleCalculatorRoot.jsx initialBossSetting() (LULU-144).
 const DEFAULT_INCLUDE = { coin: true, equipment: true, ftItem: false, box: true, bossNeso: true, powerCrystal: true, ascendantNeso: true };
+// raffledAt is required (S13-2); tests that are not about the season use a Season 12 round.
+const S12_RAFFLED_AT = "2026-12-10T00:00:00Z";
 const PARTY = ["member-1", "member-2", "member-3", "member-4", "member-5", "member-6"];
 
 // Settlement output with every dropId removed (the only field the two paths
@@ -42,7 +44,7 @@ function apiMember(memberId, overrides = {}) {
 
 describe("buildManualClear -- shape", () => {
   it("returns a clear shaped like combineSelectedPartyClears() (no confirmation dialog, Hard Will tier)", () => {
-    const { clear, saleNesoByDropId, include } = buildManualClear({
+    const { clear, saleNesoByDropId, include } = buildManualClear({ raffledAt: S12_RAFFLED_AT,
       boss: "WILL",
       difficulty: "HARD",
       partyOrder: ["member-1", "member-2"],
@@ -88,13 +90,13 @@ describe("buildManualClear -- shape", () => {
 
   it("masks include/fields to what each boss can award (Slime: no coin / PC / equipment / FT; Lucid: no FT)", () => {
     const everything = { bossNeso: "1", ascendantNeso: "2", powerCrystalAmount: "3", coinQuantity: "1", ftItemQuantity: "1", equipment: [{ rowId: "e" }], box: [{ rowId: "b" }] };
-    const slime = buildManualClear({ boss: "SLIME", difficulty: "HARD", partyOrder: ["member-1"], include: DEFAULT_INCLUDE, entriesByMemberId: { "member-1": everything } });
+    const slime = buildManualClear({ raffledAt: S12_RAFFLED_AT, boss: "SLIME", difficulty: "HARD", partyOrder: ["member-1"], include: DEFAULT_INCLUDE, entriesByMemberId: { "member-1": everything } });
     expect(slime.clear.bossDifficulty).toBe("CHAOS");
     expect(slime.clear.ascendantTier).toBe("Ascendant Tier 9");
     expect(slime.include).toEqual({ coin: false, equipment: false, ftItem: false, box: true, bossNeso: true, powerCrystal: false, ascendantNeso: true });
     expect(slime.clear.members[0].powerCrystalAmount).toBe("0");
     expect(slime.clear.members[0].drops.map((drop) => drop.category)).toEqual(["BOX"]);
-    const lucid = buildManualClear({ boss: "LUCID", difficulty: "NORMAL", partyOrder: ["member-1"], include: { ...DEFAULT_INCLUDE, ftItem: true }, entriesByMemberId: { "member-1": everything } });
+    const lucid = buildManualClear({ raffledAt: S12_RAFFLED_AT, boss: "LUCID", difficulty: "NORMAL", partyOrder: ["member-1"], include: { ...DEFAULT_INCLUDE, ftItem: true }, entriesByMemberId: { "member-1": everything } });
     expect(lucid.include.ftItem).toBe(false);
     expect(lucid.clear.members[0].drops.map((drop) => drop.category)).toEqual(["COIN", "EQUIPMENT", "BOX"]);
     expect(lucid.clear.ascendantTier).toBe("Ascendant Tier 3");
@@ -107,8 +109,8 @@ describe("buildManualClear -- shape", () => {
     expect(MANUAL_DIFFICULTIES_BY_BOSS.GLOOM).toEqual(["NORMAL", "CHAOS"]);
     const everything = { bossNeso: "1", ascendantNeso: "2", powerCrystalAmount: "3", coinQuantity: "1", ftItemQuantity: "1", equipment: [{ rowId: "e" }], box: [{ rowId: "b" }] };
     const all = { ...DEFAULT_INCLUDE, ftItem: true };
-    const normal = buildManualClear({ boss: "GLOOM", difficulty: "NORMAL", partyOrder: ["member-1"], include: all, entriesByMemberId: { "member-1": everything } });
-    const chaos = buildManualClear({ boss: "GLOOM", difficulty: "CHAOS", partyOrder: ["member-1"], include: all, entriesByMemberId: { "member-1": everything } });
+    const normal = buildManualClear({ raffledAt: S12_RAFFLED_AT, boss: "GLOOM", difficulty: "NORMAL", partyOrder: ["member-1"], include: all, entriesByMemberId: { "member-1": everything } });
+    const chaos = buildManualClear({ raffledAt: S12_RAFFLED_AT, boss: "GLOOM", difficulty: "CHAOS", partyOrder: ["member-1"], include: all, entriesByMemberId: { "member-1": everything } });
     expect(normal.clear.bossDifficulty).toBe("NORMAL");
     expect(normal.clear.ascendantTier).toBe("Ascendant Tier 8");
     expect(chaos.clear.bossDifficulty).toBe("CHAOS");
@@ -302,5 +304,13 @@ describe("buildManualClear season lookup (S13-1)", () => {
   it.each(["2026-11-19T00:00:00Z", "2026-12-10T00:00:00Z", "2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"])("tags Hard Will with Ascendant Tier 7 for %s", (raffledAt) => {
     const built = buildManualClear({ boss: "WILL", difficulty: "HARD", partyOrder: ["member-1"], include: DEFAULT_INCLUDE, raffledAt });
     expect(built.clear.ascendantTier).toBe("Ascendant Tier 7");
+  });
+});
+
+// docs/IMPL_PLAN_RAFFLE_S13_2.md: a missing or malformed raffledAt must not pick a season's tier.
+describe("buildManualClear -- raffledAt is required (S13-2)", () => {
+  it.each([undefined, "", "2026-12-10", "not a date"])("leaves ascendantTier empty for raffledAt %s", (raffledAt) => {
+    const built = buildManualClear({ boss: "WILL", difficulty: "HARD", partyOrder: ["member-1"], include: DEFAULT_INCLUDE, raffledAt });
+    expect(built.clear.ascendantTier).toBe("");
   });
 });

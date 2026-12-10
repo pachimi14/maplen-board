@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { S12_ASCENDANT_TIER_BY_CLEAR as ASCENDANT_TIER_BY_CLEAR, RAFFLE_CLASSIFICATION_VERSION, SEASON_TIER_TABLES, ascendantTierTable, normalizeJobPayload } from "./contract.js";
 
+// raffledAt is required (S13-2); every test below that is not about the season picks a Season 12 round.
+const S12_RAFFLED_AT = "2026-12-10T00:00:00Z";
+const normalize = (value, raffledAt = S12_RAFFLED_AT) => normalizeJobPayload(value, raffledAt);
+
 function payload(overrides = {}) {
   return {
     schemaVersion: 3,
@@ -19,7 +23,7 @@ function payload(overrides = {}) {
 
 describe("normalizeJobPayload", () => {
   it("accepts all-result display data and a complete party clear", () => {
-    const result = normalizeJobPayload(payload());
+    const result = normalize(payload());
     expect(result.ok).toBe(true);
     expect(result.data.raffleResults[0].bossCode).toBe(null);
     expect(result.data.clears[0].members[0].drops[0].category).toBe("COIN");
@@ -29,12 +33,12 @@ describe("normalizeJobPayload", () => {
     const official = payload();
     official.raffleResults[0].rewards[0].iconUrl = "https://api-static.msu.io/itemimages/icon/4310218.png";
     official.clears[0].members[1].drops[0].imageUrl = "https://api-static.msu.io/itemimages/icon/1000000.png";
-    expect(normalizeJobPayload(official).ok).toBe(true);
+    expect(normalize(official).ok).toBe(true);
     official.raffleResults[0].rewards[0].iconUrl = "https://tracking.example/item.png";
-    expect(normalizeJobPayload(official).code).toBe("invalidRaffleReward");
+    expect(normalize(official).code).toBe("invalidRaffleReward");
     official.raffleResults[0].rewards[0].iconUrl = "";
     official.clears[0].members[1].drops[0].imageUrl = "https://tracking.example/item.png";
-    expect(normalizeJobPayload(official).code).toBe("invalidDrop");
+    expect(normalize(official).code).toBe("invalidDrop");
   });
   // F1/F2 (LULU-119): FT_ITEM is a valid reward classification and drop
   // category (Will's Sealed Mirror World Nodestone), alongside COIN/EQUIPMENT.
@@ -42,7 +46,7 @@ describe("normalizeJobPayload", () => {
     const value = payload();
     value.raffleResults[0].rewards[0].classification = "FT_ITEM";
     value.clears[0].members[1].drops[0] = { dropId: "ft1", category: "FT_ITEM", name: "Sealed Mirror World Nodestone", quantity: "1" };
-    const result = normalizeJobPayload(value);
+    const result = normalize(value);
     expect(result.ok).toBe(true);
     expect(result.data.clears[0].members[1].drops[0].category).toBe("FT_ITEM");
   });
@@ -51,19 +55,19 @@ describe("normalizeJobPayload", () => {
     const partial = payload();
     partial.clears[0].historyMemberIds = ["member-1"];
     partial.clears[0].partyCount = 6;
-    expect(normalizeJobPayload(partial).ok).toBe(true);
+    expect(normalize(partial).ok).toBe(true);
     partial.clears[0].partyCount = 2;
     partial.clears[0].historyMemberIds = ["member-3"];
-    expect(normalizeJobPayload(partial).code).toBe("invalidClear");
+    expect(normalize(partial).code).toBe("invalidClear");
     partial.clears[0].historyMemberIds = ["member-1", "member-2"];
     partial.clears[0].partyCount = 1;
-    expect(normalizeJobPayload(partial).code).toBe("invalidClear");
+    expect(normalize(partial).code).toBe("invalidClear");
   });
 
   it("rejects a boss difficulty and Ascendant tier mismatch", () => {
     const value = payload();
     value.clears[0].ascendantTier = "Ascendant Tier 7";
-    expect(normalizeJobPayload(value).code).toBe("invalidClear");
+    expect(normalize(value).code).toBe("invalidClear");
   });
 
   // docs/IMPL_PLAN_RAFFLE_CHAOS_SLIME.md S5 acceptance criterion 6: a SLIME:CHAOS clear passes
@@ -74,20 +78,20 @@ describe("normalizeJobPayload", () => {
     value.clears[0].bossDifficulty = "CHAOS";
     value.clears[0].ascendantTier = "Ascendant Tier 9";
     value.clears[0].members.forEach((member) => { member.drops = []; });
-    const result = normalizeJobPayload(value);
+    const result = normalize(value);
     expect(result.ok).toBe(true);
     expect(result.data.clears[0].boss).toBe("SLIME");
   });
   it("rejects unsafe numeric JSON amounts", () => {
     const value = payload();
     value.clears[0].members[0].bossNeso = 9007199254740993;
-    expect(normalizeJobPayload(value).code).toBe("invalidClearMember");
+    expect(normalize(value).code).toBe("invalidClearMember");
   });
 
   it("accepts multiple difficulties of one boss but rejects an incomplete clear", () => {
     const incomplete = payload();
     incomplete.clears[0].complete = false;
-    expect(normalizeJobPayload(incomplete).code).toBe("invalidClear");
+    expect(normalize(incomplete).code).toBe("invalidClear");
     const mixed = payload();
     mixed.clears.push(structuredClone(mixed.clears[0]));
     mixed.clears[1].clearId = "clear-lucid-normal-p2";
@@ -95,13 +99,13 @@ describe("normalizeJobPayload", () => {
     mixed.clears[1].ascendantTier = "Ascendant Tier 3";
     mixed.clears[1].historyMemberIds = ["member-2"];
     mixed.clears[1].members.forEach((member) => { member.drops = []; });
-    expect(normalizeJobPayload(mixed).ok).toBe(true);
+    expect(normalize(mixed).ok).toBe(true);
     // docs/IMPL_PLAN_RAFFLE_MULTI_CLEAR.md S2: a second candidate that ends up with the exact
     // same boss+difficulty+partyCount as clears[0] is no longer rejected on that basis alone --
     // two independent clusters can legitimately share it (distinct clearId is what matters).
     mixed.clears[1].bossDifficulty = "HARD";
     mixed.clears[1].ascendantTier = "Ascendant Tier 5";
-    expect(normalizeJobPayload(mixed).ok).toBe(true);
+    expect(normalize(mixed).ok).toBe(true);
   });
 
   it("accepts independent partyCount clusters of the same boss+difficulty but rejects a duplicate clearId (LULU-096)", () => {
@@ -111,13 +115,13 @@ describe("normalizeJobPayload", () => {
     multiCluster.clears[1].partyCount = 6;
     multiCluster.clears[1].historyMemberIds = ["member-2"];
     multiCluster.clears[1].members.forEach((member) => { member.drops = []; });
-    expect(normalizeJobPayload(multiCluster).ok).toBe(true);
-    expect(normalizeJobPayload(multiCluster).data.clears.map((clear) => clear.partyCount)).toEqual([2, 6]);
+    expect(normalize(multiCluster).ok).toBe(true);
+    expect(normalize(multiCluster).data.clears.map((clear) => clear.partyCount)).toEqual([2, 6]);
 
     const exactDuplicate = payload();
     exactDuplicate.clears.push(structuredClone(exactDuplicate.clears[0]));
     exactDuplicate.clears[1].members.forEach((member) => { member.drops = []; });
-    expect(normalizeJobPayload(exactDuplicate).code).toBe("invalidClear");
+    expect(normalize(exactDuplicate).code).toBe("invalidClear");
   });
 
   // docs/IMPL_PLAN_RAFFLE_MULTI_CLEAR.md S2: two independent clusters can legitimately share
@@ -129,7 +133,7 @@ describe("normalizeJobPayload", () => {
     sameCount.clears[1].clearId = "clear-lucid-hard-p2-2";
     sameCount.clears[1].historyMemberIds = ["member-2"];
     sameCount.clears[1].members.forEach((member) => { member.drops = []; });
-    const result = normalizeJobPayload(sameCount);
+    const result = normalize(sameCount);
     expect(result.ok).toBe(true);
     expect(result.data.clears.map((clear) => [clear.clearId, clear.partyCount])).toEqual([
       ["clear-lucid-hard", 2],
@@ -143,16 +147,16 @@ describe("normalizeJobPayload", () => {
   it("accepts a valid ISO 8601 clearedAt and normalizes an invalid one to an empty string", () => {
     const withValidClearedAt = payload();
     withValidClearedAt.clears[0].clearedAt = "2026-07-23T14:00:00Z";
-    expect(normalizeJobPayload(withValidClearedAt).data.clears[0].clearedAt).toBe("2026-07-23T14:00:00Z");
+    expect(normalize(withValidClearedAt).data.clears[0].clearedAt).toBe("2026-07-23T14:00:00Z");
 
     const withInvalidClearedAt = payload();
     withInvalidClearedAt.clears[0].clearedAt = "not-a-date";
-    const invalidResult = normalizeJobPayload(withInvalidClearedAt);
+    const invalidResult = normalize(withInvalidClearedAt);
     expect(invalidResult.ok).toBe(true);
     expect(invalidResult.data.clears[0].clearedAt).toBe("");
 
     const withoutClearedAt = payload();
-    expect(normalizeJobPayload(withoutClearedAt).data.clears[0].clearedAt).toBe("");
+    expect(normalize(withoutClearedAt).data.clears[0].clearedAt).toBe("");
   });
 
   // S3 (docs/IMPL_PLAN_RAFFLE_REWARD_VOCAB.md): excludedRewards surfaces OTHER-classified,
@@ -161,11 +165,11 @@ describe("normalizeJobPayload", () => {
   it("accepts a valid excludedRewards list and defaults to empty when missing/invalid", () => {
     const withRewards = payload();
     withRewards.clears[0].excludedRewards = [{ name: "Sealed Nodestone", quantity: "2" }];
-    const result = normalizeJobPayload(withRewards);
+    const result = normalize(withRewards);
     expect(result.ok).toBe(true);
     expect(result.data.clears[0].excludedRewards).toEqual([{ name: "Sealed Nodestone", quantity: "2" }]);
 
-    expect(normalizeJobPayload(payload()).data.clears[0].excludedRewards).toEqual([]);
+    expect(normalize(payload()).data.clears[0].excludedRewards).toEqual([]);
   });
 
   it("silently drops malformed excludedRewards entries instead of failing the whole payload", () => {
@@ -177,7 +181,7 @@ describe("normalizeJobPayload", () => {
       { quantity: "3" },
       "not-an-object",
     ];
-    const result = normalizeJobPayload(value);
+    const result = normalize(value);
     expect(result.ok).toBe(true);
     expect(result.data.clears[0].excludedRewards).toEqual([{ name: "Sealed Nodestone", quantity: "2" }]);
   });
@@ -185,7 +189,7 @@ describe("normalizeJobPayload", () => {
   it("accepts the repository shared weekly contract fixture", () => {
     const fixtureUrl = new URL("../../../../../testdata/raffle/v1/cases/fixture-lucid.json", import.meta.url);
     const fixture = JSON.parse(readFileSync(fixtureUrl, "utf8"));
-    const result = normalizeJobPayload(fixture.expectedJob);
+    const result = normalize(fixture.expectedJob);
     expect(result.ok).toBe(true);
     expect(result.data.clears.map((clear) => clear.boss)).toEqual(["LUCID", "WILL", "SLIME", "GLOOM"]);
     expect(result.data.clears.map((clear) => clear.excludedRewards)).toEqual([[], [], [], []]);
@@ -199,7 +203,7 @@ describe("normalizeJobPayload", () => {
 describe("normalizeJobPayload memberWallets (LULU-069/LULU-103)", () => {
   it("keeps well-formed 0x + 40-hex wallet entries", () => {
     const value = payload({ memberWallets: { "member-1": "0xEE158FbBF3507A4a7e42C112e49725db4875a5b9" } });
-    const result = normalizeJobPayload(value);
+    const result = normalize(value);
     expect(result.ok).toBe(true);
     expect(result.data.memberWallets).toEqual({ "member-1": "0xEE158FbBF3507A4a7e42C112e49725db4875a5b9" });
   });
@@ -212,15 +216,15 @@ describe("normalizeJobPayload memberWallets (LULU-069/LULU-103)", () => {
         "member-3": 12345, // not a string
       },
     });
-    const result = normalizeJobPayload(value);
+    const result = normalize(value);
     expect(result.ok).toBe(true);
     expect(result.data.memberWallets).toEqual({});
   });
 
   it("defaults to an empty object when memberWallets is missing/invalid", () => {
-    expect(normalizeJobPayload(payload()).data.memberWallets).toEqual({});
-    expect(normalizeJobPayload(payload({ memberWallets: null })).data.memberWallets).toEqual({});
-    expect(normalizeJobPayload(payload({ memberWallets: "not-an-object" })).data.memberWallets).toEqual({});
+    expect(normalize(payload()).data.memberWallets).toEqual({});
+    expect(normalize(payload({ memberWallets: null })).data.memberWallets).toEqual({});
+    expect(normalize(payload({ memberWallets: "not-an-object" })).data.memberWallets).toEqual({});
   });
 
   // docs/IMPL_PLAN_RAFFLE_ASCENDANT_S12.md: Season 12 tier table (must equal the server's).
@@ -242,33 +246,33 @@ describe("normalizeJobPayload memberWallets (LULU-069/LULU-103)", () => {
     for (const tier of ["Divine Ascendant", "Ascendant Tier 10", "Ascendant Tier 1"]) {
       const value = payload();
       value.clears[0].ascendantTier = tier;
-      expect(normalizeJobPayload(value).code).toBe("invalidClear");
+      expect(normalize(value).code).toBe("invalidClear");
     }
     const easy = payload();
     easy.clears[0].bossDifficulty = "EASY";
     easy.clears[0].ascendantTier = "Dawning Ascendant 2";
-    expect(normalizeJobPayload(easy).code).toBe("invalidClear");
+    expect(normalize(easy).code).toBe("invalidClear");
   });
 
   // docs/IMPL_PLAN_RAFFLE_GLOOM.md: Tier 10 belongs to Gloom Chaos only; Tier 8 to Gloom Normal only.
   it("accepts Gloom Normal (Tier 8) and Gloom Chaos (Tier 10) and rejects them crossed", () => {
     const member = { memberId: "member-1", bossNeso: "1", powerCrystalAmount: "0", ascendantNeso: "0", drops: [] };
     const gloom = (clearId, bossDifficulty, ascendantTier) => ({ clearId, boss: "GLOOM", bossDifficulty, ascendantTier, partyCount: 1, historyMemberIds: ["member-1"], complete: true, members: [member] });
-    const result = normalizeJobPayload(payload({ clears: [gloom("g-normal", "NORMAL", "Ascendant Tier 8"), gloom("g-chaos", "CHAOS", "Ascendant Tier 10")] }));
+    const result = normalize(payload({ clears: [gloom("g-normal", "NORMAL", "Ascendant Tier 8"), gloom("g-chaos", "CHAOS", "Ascendant Tier 10")] }));
     expect(result.ok).toBe(true);
     expect(result.data.clears.map((clear) => clear.boss)).toEqual(["GLOOM", "GLOOM"]);
-    expect(normalizeJobPayload(payload({ clears: [gloom("g1", "CHAOS", "Ascendant Tier 8")] })).code).toBe("invalidClear");
-    expect(normalizeJobPayload(payload({ clears: [gloom("g2", "NORMAL", "Ascendant Tier 10")] })).code).toBe("invalidClear");
+    expect(normalize(payload({ clears: [gloom("g1", "CHAOS", "Ascendant Tier 8")] })).code).toBe("invalidClear");
+    expect(normalize(payload({ clears: [gloom("g2", "NORMAL", "Ascendant Tier 10")] })).code).toBe("invalidClear");
     const lucid = payload();
     lucid.clears[0].ascendantTier = "Ascendant Tier 10";
-    expect(normalizeJobPayload(lucid).code).toBe("invalidClear");
+    expect(normalize(lucid).code).toBe("invalidClear");
   });
 
   it("caps clears at 54", () => {
     const base = payload().clears[0];
     const many = (count) => Array.from({ length: count }, (_, index) => ({ ...base, clearId: "c" + index, members: base.members.map((member) => ({ ...member, drops: member.drops.map((drop) => ({ ...drop, dropId: drop.dropId + "-" + index })) })) }));
-    expect(normalizeJobPayload(payload({ clears: many(54) })).ok).toBe(true);
-    expect(normalizeJobPayload(payload({ clears: many(55) })).code).toBe("invalidClears");
+    expect(normalize(payload({ clears: many(54) })).ok).toBe(true);
+    expect(normalize(payload({ clears: many(55) })).code).toBe("invalidClears");
   });
 });
 
@@ -297,7 +301,16 @@ describe("ascendantTierTable (S13-1)", () => {
 
   it("validates the same payload for every raffledAt", () => {
     for (const raffledAt of ["2026-11-19T00:00:00Z", "2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"]) {
-      expect(normalizeJobPayload(payload(), raffledAt).ok).toBe(true);
+      expect(normalize(payload(), raffledAt).ok).toBe(true);
     }
+  });
+});
+
+// docs/IMPL_PLAN_RAFFLE_S13_2.md: raffledAt is required. A missing or malformed value must not
+// silently select a season's table.
+describe("raffledAt is required (S13-2)", () => {
+  it.each([undefined, null, "", "2026-12-10", "2026-12-10T00:00:00", "2026-12-10T00:00:00+00:00", "not a date", 20261210])("rejects %s without picking a season", (raffledAt) => {
+    expect(ascendantTierTable(raffledAt)).toBeNull();
+    expect(normalizeJobPayload(payload(), raffledAt)).toEqual({ ok: false, code: "invalidRaffledAt" });
   });
 });
