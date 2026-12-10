@@ -28,6 +28,13 @@ describe("raffle party sharing", () => {
     expect(token).not.toContain("999");
   });
 
+  it("round-trips Verus Hilla rules through the share link (S13-2)", () => {
+    const verus = { taxPercentByAssetKey: { CHARfixture001: "20" }, sharePercentByAssetKey: { CHARfixture002: "60" }, powerCrystalNesoRate: "" };
+    const decoded = decodePartyShare(encodePartyShare({ ...party, distributionRulesByBoss: { VERUS: verus } }));
+    expect(decoded.ok).toBe(true);
+    expect(decoded.party.distributionRulesByBoss.VERUS).toMatchObject({ taxPercentByAssetKey: { CHARfixture001: "20" }, sharePercentByAssetKey: { CHARfixture002: "60" } });
+  });
+
   it("builds a raffle URL and rejects malformed payloads", () => {
     const url = buildPartyShareUrl(party, { origin: "https://lulumi-tools.com", pathname: "/" });
     expect(url).toMatch(/^https:\/\/lulumi-tools\.com\/\?raffleParty=.+#\/raffle$/);

@@ -59,7 +59,7 @@ function manualBossEntry(bosses, boss) {
 }
 
 function initialDistributionSettings() {
-  return { LUCID: initialBossSetting(), WILL: initialBossSetting(), SLIME: initialBossSetting(), GLOOM: initialBossSetting() };
+  return { LUCID: initialBossSetting(), WILL: initialBossSetting(), SLIME: initialBossSetting(), GLOOM: initialBossSetting(), VERUS: initialBossSetting() };
 }
 
 function initialSharedParty() {
@@ -72,7 +72,7 @@ function initialSharedParty() {
 
 function distributionSettingsForParty(party, partyOrder, memberMap) {
   const settings = initialDistributionSettings();
-  for (const boss of ["LUCID", "WILL", "SLIME", "GLOOM"]) {
+  for (const boss of ["LUCID", "WILL", "SLIME", "GLOOM", "VERUS"]) {
     const saved = party?.distributionRulesByBoss?.[boss];
     if (!saved) continue;
     if (saved.powerCrystalNesoRate) settings[boss].powerCrystalNesoRate = saved.powerCrystalNesoRate;
@@ -128,7 +128,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
   const [resultTab, setResultTab] = useState("raffles");
   const [selectedResultMemberId, setSelectedResultMemberId] = useState("");
   const [activeClearBoss, setActiveClearBoss] = useState("");
-  const [selectedClearIdsByBoss, setSelectedClearIdsByBoss] = useState({ LUCID: [], WILL: [], SLIME: [], GLOOM: [] });
+  const [selectedClearIdsByBoss, setSelectedClearIdsByBoss] = useState({ LUCID: [], WILL: [], SLIME: [], GLOOM: [], VERUS: [] });
   const [confirmedClearIds, setConfirmedClearIds] = useState([]);
   const [distribution, setDistribution] = useState(initialDistributionSettings);
   const [sharedParty, setSharedParty] = useState(initialSharedParty);
@@ -200,6 +200,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
       WILL: { ...current.WILL, calculated: null },
       SLIME: { ...current.SLIME, calculated: null },
       GLOOM: { ...current.GLOOM, calculated: null },
+      VERUS: { ...current.VERUS, calculated: null },
     }));
   }
 
@@ -217,7 +218,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
     setProgress(null);
     setHistoryCacheInfo(null);
     setDistribution(initialDistributionSettings());
-    setSelectedClearIdsByBoss({ LUCID: [], WILL: [], SLIME: [], GLOOM: [] });
+    setSelectedClearIdsByBoss({ LUCID: [], WILL: [], SLIME: [], GLOOM: [], VERUS: [] });
     setConfirmedClearIds([]);
     setActiveClearBoss("");
     setRequestError("");
@@ -301,7 +302,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
 
   function applyPartyHistory(data, memberMap, memberIds, loadedAt, fromCache) {
     const clears = selectPartyClearCandidates(data.clears, memberIds);
-    const initialSelections = { LUCID: [], WILL: [], SLIME: [], GLOOM: [] };
+    const initialSelections = { LUCID: [], WILL: [], SLIME: [], GLOOM: [], VERUS: [] };
     setJobResult({ ...data, clears, memberMap, round: targetRound, partyOrder: memberIds });
     setSelectedResultMemberId(memberIds[0] || "");
     setSelectedClearIdsByBoss(initialSelections);
@@ -330,7 +331,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
     setJobResult(null);
     setHistoryCacheInfo(null);
     setDistribution(initialDistributionSettings());
-    setSelectedClearIdsByBoss({ LUCID: [], WILL: [], SLIME: [], GLOOM: [] });
+    setSelectedClearIdsByBoss({ LUCID: [], WILL: [], SLIME: [], GLOOM: [], VERUS: [] });
     setConfirmedClearIds([]);
     const memberMap = {};
     const characters = sortPartyMembers(activeParty.members).map((member, index) => {
@@ -433,6 +434,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
       WILL: { ...current.WILL, calculated: null },
       SLIME: { ...current.SLIME, calculated: null },
       GLOOM: { ...current.GLOOM, calculated: null },
+      VERUS: { ...current.VERUS, calculated: null },
     }));
   }
   function toggleClearSelection(clear) {
@@ -540,6 +542,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
     boss: activeClearBoss,
     difficulty: manualBoss.difficulty,
     partyOrder: session.partyOrder,
+    raffledAt: targetRound,
     include: manualBoss.include,
     entriesByMemberId: Object.fromEntries(session.partyOrder.map((memberId) => [memberId, manualBoss.entriesByAssetKey[session.memberMap[memberId]?.assetKey]])),
     labels: { equipment: t("raffle.item_equipment"), box: t("raffle.item_box") },
@@ -736,7 +739,7 @@ export default function RaffleCalculatorRoot({ rankingCharacters = [], rankingLo
 
               {resultTab === "raffles" ? <div className="space-y-3">
                 <label className="raffle-label">{t("raffle.resultCharacter")}<select className="raffle-input mt-1" value={selectedResultMemberId} onChange={(event) => setSelectedResultMemberId(event.target.value)}>{jobResult.partyOrder.map((memberId) => <option key={memberId} value={memberId}>{jobResult.memberMap[memberId]?.displayName || memberId}</option>)}</select></label>
-                {selectedResults.length ? <><RaffleResultSummary key={selectedResultMemberId} results={selectedResults} /><RaffleResultList results={selectedResults} /></> : <p className="text-sm text-slate-500">{t("raffle.noRaffleResults")}</p>}
+                {selectedResults.length ? <><RaffleResultSummary key={selectedResultMemberId} results={selectedResults} /><RaffleResultList results={selectedResults} raffledAt={jobResult.round} /></> : <p className="text-sm text-slate-500">{t("raffle.noRaffleResults")}</p>}
               </div> : <div className="space-y-4">
                 {jobResult.clears.length ? <>
                   <section className={activeClearBoss

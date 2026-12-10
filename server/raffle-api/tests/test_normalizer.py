@@ -49,12 +49,12 @@ def test_all_distributable_boss_difficulties_map_to_ascendant_tiers(
     boss_name: str, difficulty: str, expected: tuple[str, str]
 ) -> None:
     layer = {"boss": {"bossName": boss_name, "difficulty": difficulty}}
-    assert _boss_distribution_context(layer) == expected
+    assert _boss_distribution_context(layer, "2026-12-10T00:00:00Z") == expected
 
 
 def test_lucid_easy_is_not_a_distribution_target_after_season_12() -> None:
     # The official side removed Lucid (Easy) from the Ascendant raffle (user ruling 2026-11-30).
-    assert _boss_distribution_context({"boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_EASY"}}) is None
+    assert _boss_distribution_context({"boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_EASY"}}, "2026-12-10T00:00:00Z") is None
 
 def test_live_normalization_displays_all_wins_and_builds_only_complete_lucid_clear() -> None:
     request = request_for("m1", "m2")
@@ -1035,10 +1035,10 @@ def test_ascendant_prefix_candidate_matching_another_configured_tier_is_excluded
     # must never resolve via that other entry's layer. Verified directly against
     # `_ascendant_for_boss` with a hypothetical vocabulary (today's real tiers no longer collide
     # this way after fix B, so this guards the *class* of defect, not just the one instance).
-    monkeypatch.setattr(normalizer, "ASCENDANT_TIER_BY_BOSS", {
+    monkeypatch.setattr(normalizer, "SEASON_TIER_TABLES", (("", {
         ("LUCID", "DIFFICULTY_HARD"): "Foo Ascendant",
         ("WILL", "DIFFICULTY_HARD"): "Foo Ascendant Bar",
-    })
+    }),))
     layers_by_id = {
         "boss-layer": {"boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_HARD"}},
         "ascendant-layer": {"contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Foo Ascendant Bar"}},
@@ -1046,7 +1046,7 @@ def test_ascendant_prefix_candidate_matching_another_configured_tier_is_excluded
     histories = [{"layerId": "ascendant-layer", "raffledAt": "2026-08-20T00:00:00Z", "prizes": []}]
     boss_history = {"layerId": "boss-layer"}
 
-    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, boss_history)
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, boss_history, "2026-08-20T00:00:00Z")
 
     # Must fail visibly (no candidate, missing_tier set) instead of silently returning the
     # other boss's exact-tier layer just because it happens to start with "Foo Ascendant".
@@ -1150,13 +1150,54 @@ def test_gloom_never_links_to_the_other_difficultys_ascendant_tier(difficulty: s
     assert any(w.get("code") == "ascendant_not_found" and w.get("boss") == "GLOOM" and w.get("expectedTier") == expected_tier for w in result["warnings"])
 
 
-def test_shared_contract_fixture_matches_fixture_normalizer() -> None:
+@pytest.mark.parametrize(("case_file", "expected_bosses_and_tiers"), [
+    ("fixture-lucid.json", [("LUCID", "Ascendant Tier 5"), ("WILL", "Ascendant Tier 7"), ("SLIME", "Ascendant Tier 9"), ("GLOOM", "Ascendant Tier 10")]),
+    ("fixture-lucid-s13.json", [("LUCID", "Ascendant Tier 3"), ("WILL", "Ascendant Tier 5"), ("SLIME", "Ascendant Tier 6"), ("GLOOM", "Ascendant Tier 9"), ("VERUS", "Ascendant Tier 8"), ("VERUS", "Ascendant Tier 10")]),
+])
+def test_shared_contract_fixture_matches_fixture_normalizer(case_file: str, expected_bosses_and_tiers: list) -> None:
     root = Path(__file__).resolve().parents[3]
-    fixture = json.loads((root / "testdata" / "raffle" / "v1" / "cases" / "fixture-lucid.json").read_text(encoding="utf-8"))
+    fixture = json.loads((root / "testdata" / "raffle" / "v1" / "cases" / case_file).read_text(encoding="utf-8"))
     result = fixture_result(CreateJobRequest.model_validate(fixture["request"]))
     expected = fixture["expectedJob"]
+    assert expected["classificationVersion"] == 7
+    assert [(clear["boss"], clear["ascendantTier"]) for clear in expected["clears"]] == expected_bosses_and_tiers
     assert result["raffleResults"] == expected["raffleResults"]
     assert result["clears"] == expected["clears"]
     assert result["warnings"] == expected["warnings"]
     assert result["errors"] == expected["errors"]
     assert result["memberWallets"] == expected["memberWallets"]
+
+
+@pytest.mark.parametrize(("difficulty", "tier", "expected_difficulty"), [("DIFFICULTY_NORMAL", "Ascendant Tier 8", "NORMAL"), ("DIFFICULTY_HARD", "Ascendant Tier 10", "HARD")])
+def test_season_13_verus_hilla_clear_has_ascendant_neso_and_no_coin(difficulty: str, tier: str, expected_difficulty: str) -> None:
+    # docs/IMPL_PLAN_RAFFLE_S13_2.md: Verus Hilla is a distribution target from 2026-12-17.
+    request = CreateJobRequest.model_validate({"raffledAt": "2026-12-17T00:00:00Z", "characters": [{"memberId": "m1", "assetKey": "CHARfixture001"}]})
+    layers = [
+        {"layerId": 205048, "boss": {"bossName": "Verus Hilla", "difficulty": difficulty, "raffleLayerName": "Verus Hilla"}},
+        {"layerId": 900301, "contents": {"groupName": "Ascendant Tier Raffle", "layerName": tier}},
+    ]
+    histories = {"m1": [
+        {"raffledAt": request.raffledAt, "layerId": 205048, "clearInformations": [{"clearedAt": "2026-12-12T14:00:00Z", "partyCount": 1}], "prizes": [{"itemId": 1, "winCount": {"value": "100"}}]},
+        {"raffledAt": request.raffledAt, "layerId": 900301, "clearInformations": [], "prizes": [{"itemId": 1, "winCount": {"value": "70000000"}}]},
+    ]}
+
+    result = normalize_live_history(request, histories, layers, {})
+
+    assert len(result["clears"]) == 1
+    clear = result["clears"][0]
+    assert (clear["boss"], clear["bossDifficulty"], clear["ascendantTier"]) == ("VERUS", expected_difficulty, tier)
+    assert clear["members"][0]["bossNeso"] == "100"
+    assert clear["members"][0]["ascendantNeso"] == "70000000"
+    assert not any(w.get("code") == "ascendant_not_found" for w in result["warnings"])
+    assert result["raffleResults"][0]["bossCode"] == "VERUS"
+    assert result["raffleResults"][0]["bossName"] == "Verus Hilla"
+
+
+def test_season_12_round_ignores_verus_hilla() -> None:
+    request = CreateJobRequest.model_validate({"raffledAt": "2026-12-10T00:00:00Z", "characters": [{"memberId": "m1", "assetKey": "CHARfixture001"}]})
+    layers = [{"layerId": 205048, "boss": {"bossName": "Verus Hilla", "difficulty": "DIFFICULTY_NORMAL", "raffleLayerName": "Verus Hilla"}}]
+    histories = {"m1": [{"raffledAt": request.raffledAt, "layerId": 205048, "clearInformations": [{"clearedAt": "2026-12-05T14:00:00Z", "partyCount": 1}], "prizes": []}]}
+
+    result = normalize_live_history(request, histories, layers, {})
+
+    assert result["clears"] == []

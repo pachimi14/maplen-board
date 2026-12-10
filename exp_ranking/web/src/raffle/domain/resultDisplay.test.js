@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bossMonogram, formatAscendantTierTitle, formatRaffleTimestamp, formatRewardQuantity, groupRaffleResultsForDisplay, groupWonRewards, isAscendantRaffleResult, powerCrystalFaceValue, rewardClassificationLabel, sortAscendantResultsByTier, splitLayerLabel, summarizeRaffleResults } from "./resultDisplay.js";
+import { SEASON_TIER_TABLES } from "./contract.js";
+import { ASCENDANT_BOSS_LABELS_BY_SEASON, bossMonogram, formatAscendantTierTitle, formatRaffleTimestamp, formatRewardQuantity, groupRaffleResultsForDisplay, groupWonRewards, isAscendantRaffleResult, powerCrystalFaceValue, rewardClassificationLabel, sortAscendantResultsByTier, splitLayerLabel, summarizeRaffleResults } from "./resultDisplay.js";
 
 describe("raffle result display", () => {
   it("groups all ascendant raffle wins into one display group", () => {
@@ -28,13 +29,49 @@ describe("raffle result display", () => {
     ["Ascendant Tier 9", "Ascendant Tier 9 - Chaos Guardian Angel Slime"],
     ["Ascendant Tier 10", "Ascendant Tier 10 - Chaos Gloom"],
   ])("labels %s with its corresponding boss", (tier, expected) => {
-    expect(formatAscendantTierTitle(`[Ascendant Tier Raffle] ${tier}`)).toBe(expected);
+    for (const raffledAt of ["2026-11-19T00:00:00Z", "2026-12-10T00:00:00Z", "2026-12-16T23:59:59Z"]) {
+      expect(formatAscendantTierTitle(`[Ascendant Tier Raffle] ${tier}`, "Ascendant Tier Raffle", raffledAt)).toBe(expected);
+    }
+  });
+
+  it.each([
+    ["Ascendant Tier 1", "Ascendant Tier 1 - Normal Lucid"],
+    ["Ascendant Tier 2", "Ascendant Tier 2 - Easy Will"],
+    ["Ascendant Tier 3", "Ascendant Tier 3 - Hard Lucid"],
+    ["Ascendant Tier 4", "Ascendant Tier 4 - Normal Will"],
+    ["Ascendant Tier 5", "Ascendant Tier 5 - Hard Will"],
+    ["Ascendant Tier 6", "Ascendant Tier 6 - Chaos Guardian Angel Slime"],
+    ["Ascendant Tier 7", "Ascendant Tier 7 - Normal Gloom"],
+    ["Ascendant Tier 8", "Ascendant Tier 8 - Normal Verus Hilla"],
+    ["Ascendant Tier 9", "Ascendant Tier 9 - Chaos Gloom"],
+    ["Ascendant Tier 10", "Ascendant Tier 10 - Hard Verus Hilla"],
+  ])("labels %s with its Season 13 boss", (tier, expected) => {
+    for (const raffledAt of ["2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"]) {
+      expect(formatAscendantTierTitle(`[Ascendant Tier Raffle] ${tier}`, "Ascendant Tier Raffle", raffledAt)).toBe(expected);
+    }
+  });
+
+  it("every season in SEASON_TIER_TABLES has a boss label table covering all 10 tiers", () => {
+    for (const [, table] of SEASON_TIER_TABLES) {
+      const labels = ASCENDANT_BOSS_LABELS_BY_SEASON.get(table);
+      expect(labels).toBeDefined();
+      for (let n = 1; n <= 10; n += 1) expect(labels[`ascendant tier ${n}`]).toEqual(expect.any(String));
+    }
+  });
+
+  it("returns the tier name only when raffledAt is missing or invalid (never guesses a season)", () => {
+    for (const raffledAt of [undefined, null, "", "garbage", "2026-12-17", "2026-12-17T00:00:00.000Z", 20261217]) {
+      expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 8", "Ascendant Tier Raffle", raffledAt)).toBe("Ascendant Tier 8");
+    }
   });
 
   it("shows Ascendant Tier 5 as a natural title and falls back to the bare name for unknown tiers", () => {
-    expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 5")).toBe("Ascendant Tier 5 - Hard Lucid");
-    expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 11")).toBe("Ascendant Tier 11");
-    expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 1")).toBe("Ascendant Tier 1 - Hard Lotus");
+    const s12 = "2026-12-10T00:00:00Z";
+    const s13 = "2026-12-17T00:00:00Z";
+    expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 5", "Ascendant Tier Raffle", s12)).toBe("Ascendant Tier 5 - Hard Lucid");
+    expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 11", "Ascendant Tier Raffle", s12)).toBe("Ascendant Tier 11");
+    expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 11", "Ascendant Tier Raffle", s13)).toBe("Ascendant Tier 11");
+    expect(formatAscendantTierTitle("[Ascendant Tier Raffle] Ascendant Tier 1", "Ascendant Tier Raffle", s12)).toBe("Ascendant Tier 1 - Hard Lotus");
   });
 
   it("sorts Ascendant results from the highest tier to the lowest, Tier 10 above Tier 9 and Tier 1 last", () => {

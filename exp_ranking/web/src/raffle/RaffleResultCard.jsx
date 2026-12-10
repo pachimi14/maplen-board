@@ -70,7 +70,7 @@ export default function RaffleResultCard({ result }) {
   );
 }
 
-function AscendantRaffleGroup({ results }) {
+function AscendantRaffleGroup({ results, raffledAt }) {
   const sortedResults = sortAscendantResultsByTier(results);
   const firstResult = sortedResults[0];
   return (
@@ -85,7 +85,7 @@ function AscendantRaffleGroup({ results }) {
       </header>
       <div className="raffle-ascendant-entries">
         {sortedResults.map((result) => {
-          const tierName = formatAscendantTierTitle(result.layerName, result.bossName);
+          const tierName = formatAscendantTierTitle(result.layerName, result.bossName, raffledAt);
           return (
             <section key={result.resultId} className="raffle-ascendant-entry">
               <div className="raffle-ascendant-tier-line">
@@ -101,8 +101,8 @@ function AscendantRaffleGroup({ results }) {
   );
 }
 
-export function RaffleResultList({ results }) {
+export function RaffleResultList({ results, raffledAt }) {
   return groupRaffleResultsForDisplay(results).map((group) => group.kind === "ascendant"
-    ? <AscendantRaffleGroup key="ascendant-tier-raffle" results={group.results} />
+    ? <AscendantRaffleGroup key="ascendant-tier-raffle" results={group.results} raffledAt={raffledAt} />
     : <RaffleResultCard key={group.result.resultId} result={group.result} />);
 }

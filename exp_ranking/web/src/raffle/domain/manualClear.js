@@ -1,4 +1,4 @@
-import { ASCENDANT_TIER_BY_CLEAR } from "./contract.js";
+import { ascendantTierTable } from "./contract.js";
 
 // LULU-145 (docs/IMPL_PLAN_RAFFLE_MANUAL_MODE.md): while the official API is
 // down, the party types its winnings in by hand. This pure function turns those
@@ -7,7 +7,7 @@ import { ASCENDANT_TIER_BY_CLEAR } from "./contract.js";
 // (carryover, tax/share rules, extra rewards, share image, transfers) run
 // unchanged -- the settlement logic is never re-implemented for manual mode.
 
-export const MANUAL_BOSSES = Object.freeze(["LUCID", "WILL", "SLIME", "GLOOM"]);
+export const MANUAL_BOSSES = Object.freeze(["LUCID", "WILL", "SLIME", "GLOOM", "VERUS"]);
 export const MANUAL_DIFFICULTIES_BY_BOSS = Object.freeze({
   LUCID: Object.freeze(["NORMAL", "HARD"]),
   WILL: Object.freeze(["EASY", "NORMAL", "HARD"]),
@@ -15,8 +15,10 @@ export const MANUAL_DIFFICULTIES_BY_BOSS = Object.freeze({
   SLIME: Object.freeze(["CHAOS"]),
   // (docs/IMPL_PLAN_RAFFLE_GLOOM.md): Gloom Normal (Tier 8) and Chaos (Tier 10).
   GLOOM: Object.freeze(["NORMAL", "CHAOS"]),
+  // (docs/IMPL_PLAN_RAFFLE_S13_2.md): Verus Hilla Normal and Hard, Season 13 onward.
+  VERUS: Object.freeze(["NORMAL", "HARD"]),
 });
-export const MANUAL_DEFAULT_DIFFICULTY = Object.freeze({ LUCID: "HARD", WILL: "HARD", SLIME: "CHAOS", GLOOM: "CHAOS" });
+export const MANUAL_DEFAULT_DIFFICULTY = Object.freeze({ LUCID: "HARD", WILL: "HARD", SLIME: "CHAOS", GLOOM: "CHAOS", VERUS: "HARD" });
 // Items each boss can actually award, in on-screen order. Slime has no coin,
 // Power Crystal or equipment (LULU-141); FT Item only drops from Will (LULU-119).
 export const MANUAL_ITEM_KEYS_BY_BOSS = Object.freeze({
@@ -25,6 +27,8 @@ export const MANUAL_ITEM_KEYS_BY_BOSS = Object.freeze({
   SLIME: Object.freeze(["bossNeso", "ascendantNeso", "box"]),
   // Gloom has no coin, equipment or FT Item; its Ring Box is the "box" item.
   GLOOM: Object.freeze(["bossNeso", "ascendantNeso", "powerCrystal", "box"]),
+  // Verus Hilla has no coin, equipment, FT Item or Power Crystal (S13 Tiers 8/10 are NESO only).
+  VERUS: Object.freeze(["bossNeso", "ascendantNeso", "box"]),
 });
 // Same names the server emits (server/raffle-api/normalizer.py TARGET_COINS / FT_ITEM_NAME).
 export const MANUAL_COIN_NAME_BY_BOSS = Object.freeze({ LUCID: "Phantasma Coin", WILL: "Arachno Coin" });
@@ -65,7 +69,7 @@ export function partySessionFromMembers(sortedMembers) {
  * `include` is returned masked to the items this boss can award (unchecked
  * values stay in the entries; calculateSettlement drops them via include).
  */
-export function buildManualClear({ boss, difficulty, partyOrder, include = {}, entriesByMemberId = {}, labels = {} } = {}) {
+export function buildManualClear({ boss, difficulty, partyOrder, include = {}, entriesByMemberId = {}, labels = {}, raffledAt } = {}) {
   const order = Array.isArray(partyOrder) ? partyOrder : [];
   const items = new Set(MANUAL_ITEM_KEYS_BY_BOSS[boss] || []);
   const difficulties = MANUAL_DIFFICULTIES_BY_BOSS[boss] || [];
@@ -113,7 +117,7 @@ export function buildManualClear({ boss, difficulty, partyOrder, include = {}, e
     clearId: "manual-" + bossKey + "-" + bossDifficulty.toLowerCase(),
     boss,
     bossDifficulty,
-    ascendantTier: ASCENDANT_TIER_BY_CLEAR[boss + ":" + bossDifficulty] || "",
+    ascendantTier: (ascendantTierTable(raffledAt) || {})[boss + ":" + bossDifficulty] || "",
     partyCount: order.length,
     // Every member counts as "has history": no roster-confirmation dialog.
     historyMemberIds: [...order],

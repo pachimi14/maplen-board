@@ -1,3 +1,5 @@
+import { S12_ASCENDANT_TIER_BY_CLEAR, S13_ASCENDANT_TIER_BY_CLEAR, ascendantTierTable } from "./contract.js";
+
 export function groupWonRewards(rewards) {
   const grouped = new Map();
   for (const reward of Array.isArray(rewards) ? rewards : []) {
@@ -32,8 +34,11 @@ export function groupRaffleResultsForDisplay(results) {
   return groups;
 }
 
-// Season 12: Tier number is the rank (higher = better tier). Labels name the boss/difficulty behind each tier.
-const ASCENDANT_BOSS_LABEL_BY_TIER = Object.freeze({
+// Tier number is the rank (higher = better tier) in every season. Labels name the boss/difficulty behind each tier
+// and ARE season-dependent: one label table per season, keyed by that season's tier table from contract.js so the
+// season cut-over date lives only in contract.js SEASON_TIER_TABLES.
+// Season 12.
+const S12_ASCENDANT_BOSS_LABEL_BY_TIER = Object.freeze({
   "ascendant tier 1": "Hard Lotus",
   "ascendant tier 2": "Hard Damien",
   "ascendant tier 3": "Normal Lucid",
@@ -45,6 +50,25 @@ const ASCENDANT_BOSS_LABEL_BY_TIER = Object.freeze({
   "ascendant tier 9": "Chaos Guardian Angel Slime",
   "ascendant tier 10": "Chaos Gloom",
 });
+
+// Season 13 (official notice events/3599849): Hard Lotus / Hard Damien left the raffle.
+const S13_ASCENDANT_BOSS_LABEL_BY_TIER = Object.freeze({
+  "ascendant tier 1": "Normal Lucid",
+  "ascendant tier 2": "Easy Will",
+  "ascendant tier 3": "Hard Lucid",
+  "ascendant tier 4": "Normal Will",
+  "ascendant tier 5": "Hard Will",
+  "ascendant tier 6": "Chaos Guardian Angel Slime",
+  "ascendant tier 7": "Normal Gloom",
+  "ascendant tier 8": "Normal Verus Hilla",
+  "ascendant tier 9": "Chaos Gloom",
+  "ascendant tier 10": "Hard Verus Hilla",
+});
+
+export const ASCENDANT_BOSS_LABELS_BY_SEASON = new Map([
+  [S12_ASCENDANT_TIER_BY_CLEAR, S12_ASCENDANT_BOSS_LABEL_BY_TIER],
+  [S13_ASCENDANT_TIER_BY_CLEAR, S13_ASCENDANT_BOSS_LABEL_BY_TIER],
+]);
 
 const ASCENDANT_TIER_RANK = Object.freeze({
   "ascendant tier 1": 1,
@@ -64,9 +88,12 @@ function ascendantTierName(layerName, bossName = "Ascendant Tier Raffle") {
   return layer.detail || layer.difficulty || String(layerName || "Ascendant Tier").trim();
 }
 
-export function formatAscendantTierTitle(layerName, bossName = "Ascendant Tier Raffle") {
+// raffledAt is the REQUESTED round (never the payload's own raffledAt, which contract.js does not pin to the request).
+// Missing/invalid raffledAt -> no season -> tier name only (never guess a season).
+export function formatAscendantTierTitle(layerName, bossName = "Ascendant Tier Raffle", raffledAt) {
   const tierName = ascendantTierName(layerName, bossName);
-  const bossLabel = ASCENDANT_BOSS_LABEL_BY_TIER[tierName.toLocaleLowerCase()];
+  const labels = ASCENDANT_BOSS_LABELS_BY_SEASON.get(ascendantTierTable(raffledAt));
+  const bossLabel = labels?.[tierName.toLocaleLowerCase()];
   const shortTierName = tierName.replace(/\s+Ascendant(?=\s+\d+$|$)/i, "");
   return bossLabel ? `${shortTierName} - ${bossLabel}` : shortTierName;
 }

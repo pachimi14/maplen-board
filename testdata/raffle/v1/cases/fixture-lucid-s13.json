@@ -1,0 +1,227 @@
+{
+  "caseId": "fixture-weekly-party-results-and-clears-s13",
+  "request": {
+    "raffledAt": "2026-12-17T00:00:00Z",
+    "characters": [
+      {
+        "memberId": "member-1",
+        "assetKey": "CHARfixture001"
+      }
+    ]
+  },
+  "expectedJob": {
+    "schemaVersion": 3,
+    "classificationVersion": 7,
+    "status": "complete",
+    "progress": {
+      "completedCharacters": 1,
+      "totalCharacters": 1,
+      "stage": "complete",
+      "elapsedMs": 10
+    },
+    "raffleResults": [
+      {
+        "resultId": "fixture-lucid-member-1",
+        "memberId": "member-1",
+        "raffledAt": "2026-12-17T00:00:00Z",
+        "layerName": "Fixture Lucid",
+        "bossCode": "LUCID",
+        "bossName": "Lucid",
+        "outcome": "WIN",
+        "rewards": [
+          {
+            "rewardName": "Phantasma Coin",
+            "classification": "COIN",
+            "quantity": "10",
+            "won": true
+          }
+        ]
+      },
+      {
+        "resultId": "fixture-will-member-1",
+        "memberId": "member-1",
+        "raffledAt": "2026-12-17T00:00:00Z",
+        "layerName": "Fixture Will",
+        "bossCode": "WILL",
+        "bossName": "Will",
+        "outcome": "WIN",
+        "rewards": [
+          {
+            "rewardName": "Arachno Coin",
+            "classification": "COIN",
+            "quantity": "10",
+            "won": true
+          }
+        ]
+      },
+      {
+        "resultId": "fixture-other-member-1",
+        "memberId": "member-1",
+        "raffledAt": "2026-12-17T00:00:00Z",
+        "layerName": "Fixture Other Boss",
+        "bossCode": null,
+        "bossName": "Other Boss",
+        "outcome": "WIN",
+        "rewards": [
+          {
+            "rewardName": "Fixture Other Reward",
+            "classification": "OTHER",
+            "quantity": "1",
+            "won": true
+          }
+        ]
+      }
+    ],
+    "clears": [
+      {
+        "clearId": "fixture-lucid",
+        "boss": "LUCID",
+        "bossDifficulty": "HARD",
+        "ascendantTier": "Ascendant Tier 3",
+        "partyCount": 1,
+        "historyMemberIds": [
+          "member-1"
+        ],
+        "complete": true,
+        "members": [
+          {
+            "memberId": "member-1",
+            "bossNeso": "600",
+            "powerCrystalAmount": "100",
+            "ascendantNeso": "50",
+            "drops": [
+              {
+                "dropId": "fixture-lucid-coin",
+                "category": "COIN",
+                "name": "Phantasma Coin",
+                "quantity": "10"
+              }
+            ]
+          }
+        ],
+        "excludedRewards": []
+      },
+      {
+        "clearId": "fixture-will",
+        "boss": "WILL",
+        "bossDifficulty": "HARD",
+        "ascendantTier": "Ascendant Tier 5",
+        "partyCount": 1,
+        "historyMemberIds": [
+          "member-1"
+        ],
+        "complete": true,
+        "members": [
+          {
+            "memberId": "member-1",
+            "bossNeso": "600",
+            "powerCrystalAmount": "100",
+            "ascendantNeso": "50",
+            "drops": [
+              {
+                "dropId": "fixture-will-coin",
+                "category": "COIN",
+                "name": "Arachno Coin",
+                "quantity": "10"
+              }
+            ]
+          }
+        ],
+        "excludedRewards": []
+      },
+      {
+        "clearId": "fixture-slime",
+        "boss": "SLIME",
+        "bossDifficulty": "CHAOS",
+        "ascendantTier": "Ascendant Tier 6",
+        "partyCount": 1,
+        "historyMemberIds": [
+          "member-1"
+        ],
+        "complete": true,
+        "members": [
+          {
+            "memberId": "member-1",
+            "bossNeso": "0",
+            "powerCrystalAmount": "0",
+            "ascendantNeso": "50",
+            "drops": []
+          }
+        ],
+        "excludedRewards": []
+      },
+      {
+        "clearId": "fixture-gloom",
+        "boss": "GLOOM",
+        "bossDifficulty": "CHAOS",
+        "ascendantTier": "Ascendant Tier 9",
+        "partyCount": 1,
+        "historyMemberIds": [
+          "member-1"
+        ],
+        "complete": true,
+        "members": [
+          {
+            "memberId": "member-1",
+            "bossNeso": "300",
+            "powerCrystalAmount": "100",
+            "ascendantNeso": "50",
+            "drops": []
+          }
+        ],
+        "excludedRewards": []
+      },
+      {
+        "clearId": "fixture-verus-normal",
+        "boss": "VERUS",
+        "bossDifficulty": "NORMAL",
+        "ascendantTier": "Ascendant Tier 8",
+        "partyCount": 1,
+        "historyMemberIds": [
+          "member-1"
+        ],
+        "complete": true,
+        "members": [
+          {
+            "memberId": "member-1",
+            "bossNeso": "300",
+            "powerCrystalAmount": "0",
+            "ascendantNeso": "50",
+            "drops": []
+          }
+        ],
+        "excludedRewards": []
+      },
+      {
+        "clearId": "fixture-verus-hard",
+        "boss": "VERUS",
+        "bossDifficulty": "HARD",
+        "ascendantTier": "Ascendant Tier 10",
+        "partyCount": 1,
+        "historyMemberIds": [
+          "member-1"
+        ],
+        "complete": true,
+        "members": [
+          {
+            "memberId": "member-1",
+            "bossNeso": "300",
+            "powerCrystalAmount": "0",
+            "ascendantNeso": "50",
+            "drops": []
+          }
+        ],
+        "excludedRewards": []
+      }
+    ],
+    "warnings": [
+      {
+        "code": "fixture_mode"
+      }
+    ],
+    "errors": [],
+    "memberWallets": {
+      "member-1": "0x0b89e0acd94a1998c9c7c7ba707d8e639cd44135"
+    }
+  }
+}

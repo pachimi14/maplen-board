@@ -125,6 +125,22 @@ describe("raffle storage", () => {
     });
   });
 
+  it("persists Verus Hilla tax and share settings (S13-2)", () => {
+    const normalized = normalizeRaffleState({
+      version: 1,
+      activePartyId: "p1",
+      parties: [{
+        id: "p1",
+        members: [{ assetKey: "CHARfixture001" }, { assetKey: "CHARfixture002" }],
+        distributionRulesByBoss: { VERUS: { taxPercentByAssetKey: { CHARfixture001: "30" }, sharePercentByAssetKey: { CHARfixture002: "70" } } },
+      }],
+    });
+    expect(normalized.state.parties[0].distributionRulesByBoss.VERUS).toMatchObject({
+      taxPercentByAssetKey: { CHARfixture001: "30" },
+      sharePercentByAssetKey: { CHARfixture002: "70" },
+    });
+  });
+
   // S3'/LULU-116 (replaces the withdrawn S3 world-mismatch guard, IMPL_PLAN
   // §3 criterion 4): worldId is display-only and is never compared across
   // members, so a party mixing a ranking-origin world name ("Ain") and an

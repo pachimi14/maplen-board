@@ -9,8 +9,8 @@ from contracts import CreateJobRequest
 
 
 SCHEMA_VERSION = 3
-CLASSIFICATION_VERSION = 6
-TARGET_BOSSES = {"Lucid": "LUCID", "Will": "WILL", "Guardian Angel Slime": "SLIME", "Gloom": "GLOOM"}
+CLASSIFICATION_VERSION = 7
+TARGET_BOSSES = {"Lucid": "LUCID", "Will": "WILL", "Guardian Angel Slime": "SLIME", "Gloom": "GLOOM", "Verus Hilla": "VERUS"}
 TARGET_COINS = {"LUCID": "Phantasma Coin", "WILL": "Arachno Coin"}
 FT_ITEM_NAME = "Sealed Mirror World Nodestone"
 # Season 12 (2026-11-12) renamed the Ascendant Tier Raffle layers to "Ascendant Tier 1".."10"
@@ -19,8 +19,8 @@ FT_ITEM_NAME = "Sealed Mirror World Nodestone"
 # `_boss_distribution_context` return None, so that boss never becomes a clear candidate.
 # Out of scope (user ruling 2026-11-30): Lucid Easy and Normal Guardian Angel Slime (removed from
 # the raffle by the official side), and Lotus/Damien (Tier 1, 2; not added).
-# Must match web contract.js ASCENDANT_TIER_BY_CLEAR exactly.
-ASCENDANT_TIER_BY_BOSS = {
+# Must match web contract.js S12_ASCENDANT_TIER_BY_CLEAR exactly.
+S12_ASCENDANT_TIER_BY_BOSS = {
     ("LUCID", "DIFFICULTY_NORMAL"): "Ascendant Tier 3",
     ("WILL", "DIFFICULTY_EASY"): "Ascendant Tier 4",
     ("LUCID", "DIFFICULTY_HARD"): "Ascendant Tier 5",
@@ -30,6 +30,51 @@ ASCENDANT_TIER_BY_BOSS = {
     ("GLOOM", "DIFFICULTY_NORMAL"): "Ascendant Tier 8",
     ("GLOOM", "DIFFICULTY_CHAOS"): "Ascendant Tier 10",
 }
+# Season 13 (2026-12-10; https://msu.io/maplestoryn/news/events/3599849) reuses layer IDs 308083..308092
+# and the names "Ascendant Tier 1".."10" but assigns different bosses to them
+# (docs/IMPL_PLAN_RAFFLE_S13_2.md). The first raffle round on this table is 2026-12-17T00:00:00Z.
+# Verus Hilla (Normal 205048 / Hard 205049) has no coin; Tiers 6-10 award NESO only.
+# Must match web contract.js S13_ASCENDANT_TIER_BY_CLEAR exactly.
+S13_ASCENDANT_TIER_BY_BOSS = {
+    ("LUCID", "DIFFICULTY_NORMAL"): "Ascendant Tier 1",
+    ("WILL", "DIFFICULTY_EASY"): "Ascendant Tier 2",
+    ("LUCID", "DIFFICULTY_HARD"): "Ascendant Tier 3",
+    ("WILL", "DIFFICULTY_NORMAL"): "Ascendant Tier 4",
+    ("WILL", "DIFFICULTY_HARD"): "Ascendant Tier 5",
+    ("SLIME", "DIFFICULTY_CHAOS"): "Ascendant Tier 6",
+    ("GLOOM", "DIFFICULTY_NORMAL"): "Ascendant Tier 7",
+    ("VERUS", "DIFFICULTY_NORMAL"): "Ascendant Tier 8",
+    ("GLOOM", "DIFFICULTY_CHAOS"): "Ascendant Tier 9",
+    ("VERUS", "DIFFICULTY_HARD"): "Ascendant Tier 10",
+}
+# Season-keyed lookup (docs/IMPL_PLAN_RAFFLE_S13_1.md). The official layers reuse the same IDs and
+# names across seasons, so only `raffledAt` can tell which table applies. Entries are
+# (first raffledAt of the season, table), ascending. raffledAt is always `YYYY-MM-DDTHH:MM:SSZ`,
+# so plain string comparison orders by date. Every raffledAt before the first start (and any
+# 2026-12-10 round) resolves to Season 12.
+SEASON_TIER_TABLES = (
+    ("", S12_ASCENDANT_TIER_BY_BOSS),
+    ("2026-12-17T00:00:00Z", S13_ASCENDANT_TIER_BY_BOSS),
+)
+
+
+RAFFLED_AT_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
+def ascendant_tier_table(raffled_at: str) -> dict:
+    """Returns the tier table of the latest season whose start <= raffled_at.
+
+    raffled_at is required and must be YYYY-MM-DDTHH:MM:SSZ: a missing or malformed value would
+    otherwise compare as "oldest" and silently select the oldest season's table.
+    """
+    if not isinstance(raffled_at, str) or not RAFFLED_AT_PATTERN.match(raffled_at):
+        raise ValueError("raffled_at must be YYYY-MM-DDTHH:MM:SSZ")
+    table = SEASON_TIER_TABLES[0][1]
+    for start, season_table in SEASON_TIER_TABLES:
+        if start <= raffled_at:
+            table = season_table
+    return table
+
 BOSS_DIFFICULTIES = {"DIFFICULTY_EASY": "EASY", "DIFFICULTY_NORMAL": "NORMAL", "DIFFICULTY_HARD": "HARD", "DIFFICULTY_CHAOS": "CHAOS"}
 CLEAR_CLUSTER_WINDOW = timedelta(hours=1)
 POWER_CRYSTAL_PATTERN = re.compile(
@@ -68,6 +113,14 @@ def _gloom_drops(member_index: int) -> list[dict]:
     return []
 
 
+def _verus_drops(member_index: int) -> list[dict]:
+    # docs/IMPL_PLAN_RAFFLE_S13_2.md: Verus Hilla has no coin and no Power Crystal; the only
+    # fixture drop is a Ring Box (EQUIPMENT, reclassified to BOX by the web).
+    if member_index == 1:
+        return [{"dropId": "fixture-verus-equipment", "category": "EQUIPMENT", "name": "Fixture Verus Ring Box", "quantity": "1"}]
+    return []
+
+
 def _fixture_wallet_address(asset_key: str) -> str:
     # Deterministic 0x + 40 hex chars so fixture (dev/CI) mode can exercise
     # the memberWallets contract end-to-end without a real MSU wallet.
@@ -81,8 +134,11 @@ def fixture_result(request: CreateJobRequest) -> dict:
             raffle_results.append({"resultId": f"fixture-{boss.lower()}-{character.memberId}", "memberId": character.memberId, "raffledAt": request.raffledAt, "layerName": f"Fixture {boss.title()}", "bossCode": boss, "bossName": boss.title(), "outcome": "WIN", "rewards": [{"rewardName": coin, "classification": "COIN", "quantity": "10", "won": True}]})
         raffle_results.append({"resultId": f"fixture-other-{character.memberId}", "memberId": character.memberId, "raffledAt": request.raffledAt, "layerName": "Fixture Other Boss", "bossCode": None, "bossName": "Other Boss", "outcome": "WIN", "rewards": [{"rewardName": "Fixture Other Reward", "classification": "OTHER", "quantity": "1", "won": True}]})
     clears = []
+    # Tiers come from the season table of request.raffledAt (S13-2), so fixture mode stays valid
+    # for the web in every season.
+    tier_table = ascendant_tier_table(request.raffledAt)
     for boss in ("LUCID", "WILL"):
-        difficulty, ascendant_tier = ("HARD", "Ascendant Tier 5") if boss == "LUCID" else ("HARD", "Ascendant Tier 7")
+        difficulty, ascendant_tier = "HARD", tier_table[(boss, "DIFFICULTY_HARD")]
         members = []
         for index, character in enumerate(request.characters):
             members.append({"memberId": character.memberId, "bossNeso": "600" if index == 0 else "0", "powerCrystalAmount": "100" if index == 0 else "0", "ascendantNeso": "50" if index == 0 else "0", "drops": _drops(boss, index)})
@@ -93,13 +149,22 @@ def fixture_result(request: CreateJobRequest) -> dict:
     slime_members = []
     for index, character in enumerate(request.characters):
         slime_members.append({"memberId": character.memberId, "bossNeso": "0", "powerCrystalAmount": "0", "ascendantNeso": "50" if index == 0 else "0", "drops": _slime_drops(index)})
-    clears.append({"clearId": "fixture-slime", "boss": "SLIME", "bossDifficulty": "CHAOS", "ascendantTier": "Ascendant Tier 9", "partyCount": len(request.characters), "historyMemberIds": [character.memberId for character in request.characters], "complete": True, "members": slime_members, "excludedRewards": []})
+    clears.append({"clearId": "fixture-slime", "boss": "SLIME", "bossDifficulty": "CHAOS", "ascendantTier": tier_table[("SLIME", "DIFFICULTY_CHAOS")], "partyCount": len(request.characters), "historyMemberIds": [character.memberId for character in request.characters], "complete": True, "members": slime_members, "excludedRewards": []})
     # docs/IMPL_PLAN_RAFFLE_GLOOM.md S3: Gloom Chaos, no coin / no equipment; Power Crystal is
     # non-zero so the PC input (S6) is reachable in fixture mode.
     gloom_members = []
     for index, character in enumerate(request.characters):
         gloom_members.append({"memberId": character.memberId, "bossNeso": "300" if index == 0 else "0", "powerCrystalAmount": "100" if index == 0 else "0", "ascendantNeso": "50" if index == 0 else "0", "drops": _gloom_drops(index)})
-    clears.append({"clearId": "fixture-gloom", "boss": "GLOOM", "bossDifficulty": "CHAOS", "ascendantTier": "Ascendant Tier 10", "partyCount": len(request.characters), "historyMemberIds": [character.memberId for character in request.characters], "complete": True, "members": gloom_members, "excludedRewards": []})
+    clears.append({"clearId": "fixture-gloom", "boss": "GLOOM", "bossDifficulty": "CHAOS", "ascendantTier": tier_table[("GLOOM", "DIFFICULTY_CHAOS")], "partyCount": len(request.characters), "historyMemberIds": [character.memberId for character in request.characters], "complete": True, "members": gloom_members, "excludedRewards": []})
+    # docs/IMPL_PLAN_RAFFLE_S13_2.md: Verus Hilla exists from Season 13 only; no coin, no Power Crystal.
+    for difficulty in ("NORMAL", "HARD"):
+        verus_tier = tier_table.get(("VERUS", "DIFFICULTY_" + difficulty))
+        if verus_tier is None:
+            continue
+        verus_members = []
+        for index, character in enumerate(request.characters):
+            verus_members.append({"memberId": character.memberId, "bossNeso": "300" if index == 0 else "0", "powerCrystalAmount": "0", "ascendantNeso": "50" if index == 0 else "0", "drops": _verus_drops(index)})
+        clears.append({"clearId": "fixture-verus-" + difficulty.lower(), "boss": "VERUS", "bossDifficulty": difficulty, "ascendantTier": verus_tier, "partyCount": len(request.characters), "historyMemberIds": [character.memberId for character in request.characters], "complete": True, "members": verus_members, "excludedRewards": []})
     member_wallets = {character.memberId: character.walletOverride or _fixture_wallet_address(character.assetKey) for character in request.characters}
     return {"raffleResults": raffle_results, "clears": clears, "warnings": [{"code": "fixture_mode"}], "errors": [], "memberWallets": member_wallets}
 
@@ -299,17 +364,17 @@ def _is_ascendant(layer: dict | None) -> bool:
     return any("ascendant" in value.casefold() for value in values)
 
 
-def _boss_distribution_context(layer: dict | None) -> tuple[str, str] | None:
+def _boss_distribution_context(layer: dict | None, raffled_at: str) -> tuple[str, str] | None:
     if not isinstance(layer, dict):
         return None
     boss = layer.get("boss") if isinstance(layer.get("boss"), dict) else {}
     boss_code = TARGET_BOSSES.get(_text(boss.get("bossName")))
     raw_difficulty = _text(boss.get("difficulty"))
     difficulty = BOSS_DIFFICULTIES.get(raw_difficulty)
-    tier = ASCENDANT_TIER_BY_BOSS.get((boss_code, raw_difficulty))
+    tier = ascendant_tier_table(raffled_at).get((boss_code, raw_difficulty))
     return (difficulty, tier) if difficulty and tier else None
 
-def _ascendant_for_boss(histories: list[dict], layers_by_id: dict[str, dict], boss_history: dict) -> tuple[dict | None, str | None]:
+def _ascendant_for_boss(histories: list[dict], layers_by_id: dict[str, dict], boss_history: dict, raffled_at: str) -> tuple[dict | None, str | None]:
     """Resolves the Ascendant-tier history entry that matches the boss/difficulty's target
     tier (LULU-1xx). The upstream API has renamed/split Ascendant layer names before (e.g. a
     single tier was split per boss, and Season 12 renamed every tier to "Ascendant Tier N"),
@@ -325,7 +390,7 @@ def _ascendant_for_boss(histories: list[dict], layers_by_id: dict[str, dict], bo
     boss_layer = layers_by_id.get(_layer_id(boss_history))
     if not isinstance(boss_layer, dict):
         return None, None
-    context = _boss_distribution_context(boss_layer)
+    context = _boss_distribution_context(boss_layer, raffled_at)
     if context is None:
         return None, None
     _difficulty, target_tier = context
@@ -355,7 +420,7 @@ def _ascendant_for_boss(histories: list[dict], layers_by_id: dict[str, dict], bo
         # against production data (a Chaos Guardian Ascendant NESO win double-counted onto a
         # Hard Will clear). If this empties the candidate pool, resolution fails visibly
         # (`ascendant_not_found`, below) instead of guessing.
-        other_target_tiers_cf = {tier.casefold() for tier in ASCENDANT_TIER_BY_BOSS.values() if tier.casefold() != target_tier_cf}
+        other_target_tiers_cf = {tier.casefold() for tier in ascendant_tier_table(raffled_at).values() if tier.casefold() != target_tier_cf}
         prefix = [
             (name, history) for name, history in candidates
             if name.casefold().startswith(target_tier_cf) and name.casefold() not in other_target_tiers_cf
@@ -513,7 +578,7 @@ def normalize_live_history(request: CreateJobRequest, character_histories: dict[
     clears = []
     registered_count = len(request.characters)
     difficulty_order = {"CHAOS": 0, "HARD": 1, "NORMAL": 2, "EASY": 3}
-    for boss_code in ("LUCID", "WILL", "SLIME", "GLOOM"):
+    for boss_code in ("LUCID", "WILL", "SLIME", "GLOOM", "VERUS"):
         histories_by_layer: dict[str, dict[str, list[tuple[dict, datetime, int]]]] = {}
         for character in request.characters:
             for history in exact_histories.get(character.memberId, []):
@@ -527,7 +592,7 @@ def normalize_live_history(request: CreateJobRequest, character_histories: dict[
 
         candidates = []
         for layer_id, member_histories in histories_by_layer.items():
-            distribution_context = _boss_distribution_context(layers_by_id.get(layer_id))
+            distribution_context = _boss_distribution_context(layers_by_id.get(layer_id), request.raffledAt)
             if distribution_context is None:
                 continue
             difficulty, ascendant_tier = distribution_context
@@ -556,7 +621,7 @@ def normalize_live_history(request: CreateJobRequest, character_histories: dict[
                         match = cluster.get(character.memberId)
                         if match is not None:
                             history, _party_count = match
-                            ascendant, missing_tier = _ascendant_for_boss(exact_histories.get(character.memberId, []), layers_by_id, history)
+                            ascendant, missing_tier = _ascendant_for_boss(exact_histories.get(character.memberId, []), layers_by_id, history, request.raffledAt)
                             missing_ascendant_tier = missing_ascendant_tier or missing_tier
                             members.append(_member_settlement(character.memberId, boss_code, history, ascendant, item_metadata, difficulty.lower()))
                             history_member_ids.append(character.memberId)

@@ -105,7 +105,7 @@ export function createRaffleSource({
         while (Date.now() - started < timeoutMs) {
           const loaded = await this.getJob(jobId, { signal });
           if (!loaded.ok) return loaded;
-          const normalized = normalizeJobPayload(loaded.data);
+          const normalized = normalizeJobPayload(loaded.data, body?.raffledAt);
           if (!normalized.ok) return normalized;
           onProgress(normalized.data.progress);
           if (TERMINAL.has(normalized.data.status)) return normalized;
