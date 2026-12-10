@@ -297,3 +297,10 @@ describe("Season 12 manual difficulties", () => {
   });
 });
 });
+
+describe("buildManualClear season lookup (S13-1)", () => {
+  it.each(["2026-11-19T00:00:00Z", "2026-12-10T00:00:00Z", "2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"])("tags Hard Will with Ascendant Tier 7 for %s", (raffledAt) => {
+    const built = buildManualClear({ boss: "WILL", difficulty: "HARD", partyOrder: ["member-1"], include: DEFAULT_INCLUDE, raffledAt });
+    expect(built.clear.ascendantTier).toBe("Ascendant Tier 7");
+  });
+});

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { S12_ASCENDANT_TIER_BY_CLEAR as ASCENDANT_TIER_BY_CLEAR, RAFFLE_CLASSIFICATION_VERSION, normalizeJobPayload } from "./contract.js";
+import { S12_ASCENDANT_TIER_BY_CLEAR as ASCENDANT_TIER_BY_CLEAR, RAFFLE_CLASSIFICATION_VERSION, SEASON_TIER_TABLES, ascendantTierTable, normalizeJobPayload } from "./contract.js";
 
 function payload(overrides = {}) {
   return {
@@ -269,5 +269,35 @@ describe("normalizeJobPayload memberWallets (LULU-069/LULU-103)", () => {
     const many = (count) => Array.from({ length: count }, (_, index) => ({ ...base, clearId: "c" + index, members: base.members.map((member) => ({ ...member, drops: member.drops.map((drop) => ({ ...drop, dropId: drop.dropId + "-" + index })) })) }));
     expect(normalizeJobPayload(payload({ clears: many(54) })).ok).toBe(true);
     expect(normalizeJobPayload(payload({ clears: many(55) })).code).toBe("invalidClears");
+  });
+});
+
+// docs/IMPL_PLAN_RAFFLE_S13_1.md: the season selector returns the Season 12 table for every
+// raffledAt. The server test (test_ascendant_layer_vocabulary.py) pins the same eight entries.
+describe("ascendantTierTable (S13-1)", () => {
+  const PINNED_SEASON_12_TABLE = {
+    "LUCID:NORMAL": "Ascendant Tier 3",
+    "WILL:EASY": "Ascendant Tier 4",
+    "LUCID:HARD": "Ascendant Tier 5",
+    "WILL:NORMAL": "Ascendant Tier 6",
+    "WILL:HARD": "Ascendant Tier 7",
+    "SLIME:CHAOS": "Ascendant Tier 9",
+    "GLOOM:NORMAL": "Ascendant Tier 8",
+    "GLOOM:CHAOS": "Ascendant Tier 10",
+  };
+
+  it.each(["2026-11-19T00:00:00Z", "2026-12-10T00:00:00Z", "2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"])("returns the Season 12 table for %s", (raffledAt) => {
+    expect(ascendantTierTable(raffledAt)).toEqual(PINNED_SEASON_12_TABLE);
+  });
+
+  it("registers Season 12 only and keeps the classification version at 6", () => {
+    expect(SEASON_TIER_TABLES).toHaveLength(1);
+    expect(RAFFLE_CLASSIFICATION_VERSION).toBe(6);
+  });
+
+  it("validates the same payload for every raffledAt", () => {
+    for (const raffledAt of ["2026-11-19T00:00:00Z", "2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"]) {
+      expect(normalizeJobPayload(payload(), raffledAt).ok).toBe(true);
+    }
   });
 });

@@ -140,3 +140,23 @@ def test_old_season_layer_names_no_longer_resolve(boss_code: str, raw_difficulty
 
     assert ascendant is None
     assert missing_tier is not None
+
+
+# Pinned Season 12 table (S13-1). The web test (contract.test.js) pins the same eight entries.
+PINNED_SEASON_12_TABLE = {
+    ("LUCID", "DIFFICULTY_NORMAL"): "Ascendant Tier 3",
+    ("WILL", "DIFFICULTY_EASY"): "Ascendant Tier 4",
+    ("LUCID", "DIFFICULTY_HARD"): "Ascendant Tier 5",
+    ("WILL", "DIFFICULTY_NORMAL"): "Ascendant Tier 6",
+    ("WILL", "DIFFICULTY_HARD"): "Ascendant Tier 7",
+    ("SLIME", "DIFFICULTY_CHAOS"): "Ascendant Tier 9",
+    ("GLOOM", "DIFFICULTY_NORMAL"): "Ascendant Tier 8",
+    ("GLOOM", "DIFFICULTY_CHAOS"): "Ascendant Tier 10",
+}
+
+
+@pytest.mark.parametrize("raffled_at", ["2026-11-19T00:00:00Z", "2026-12-10T00:00:00Z", "2026-12-17T00:00:00Z", "2027-01-07T00:00:00Z"])
+def test_season_selector_returns_the_season_12_table_for_every_raffled_at(raffled_at: str) -> None:
+    from normalizer import ascendant_tier_table
+
+    assert ascendant_tier_table(raffled_at) == PINNED_SEASON_12_TABLE
