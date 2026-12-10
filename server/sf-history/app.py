@@ -312,7 +312,9 @@ def prices(request: Request, itemId: str | None = None) -> JSONResponse:
         forming_prices: dict[int, float] = {}
         forming_ranges: list[tuple[int, int]] = []
         discovery_group = db.get_discovery_monitored_group(conn, item_id)
-        if discovery_group is not None:
+        # IMPL_PLAN_SH65: only a group still being polled (`isActive`) is
+        # "price-forming now"; a stopped group's last snapshot is stale.
+        if discovery_group is not None and discovery_group["isActive"]:
             discovery_bands, _discovery_observed_at = db.latest_discovery_bands_for_item(conn, item_id)
             forming_prices = discovery.forming_band_current_prices(discovery_bands, upgrade_count=UPGRADE_COUNT)
             forming_ranges = discovery.forming_star_ranges(discovery_bands, upgrade_count=UPGRADE_COUNT)
