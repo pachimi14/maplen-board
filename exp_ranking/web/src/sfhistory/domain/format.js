@@ -40,8 +40,16 @@ export function formatSignedCompactNeso(value) {
  * decimals the API already rounds to -- see server/sf-history/app.py),
  * thousands-separated. */
 export function formatExactNeso(value) {
+  const amount = formatExactAmount(value);
+  return amount === "--" ? amount : `${amount} NESO`;
+}
+
+/** The digits part of `formatExactNeso` (thousands-separated, at most 2
+ * decimals, no unit) -- for a table column whose header already names the
+ * unit (IMPL_PLAN_SH63 D4). `formatExactNeso` is this plus " NESO". */
+export function formatExactAmount(value) {
   if (value == null || !Number.isFinite(value)) return "--";
-  return `${value.toLocaleString("en-US", { maximumFractionDigits: 2 })} NESO`;
+  return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 // IMPL_PLAN_SH14 §2 (2026-08-05, user decision): reverts IMPL_PLAN_SH11 §2's

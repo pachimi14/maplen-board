@@ -6,6 +6,7 @@ import {
   formatBucketRange,
   formatClockTime,
   formatCompactNeso,
+  formatExactAmount,
   formatExactNeso,
   formatFormingBandRanges,
   formatLocalClockTime,
@@ -76,6 +77,27 @@ describe("formatExactNeso", () => {
 
   it("returns a placeholder for null", () => {
     expect(formatExactNeso(null)).toBe("--");
+  });
+
+  it("is formatExactAmount plus the unit", () => {
+    for (const v of [146300, 20506500.000000004, 801041.92, null]) {
+      const amount = formatExactAmount(v);
+      expect(formatExactNeso(v)).toBe(amount === "--" ? "--" : `${amount} NESO`);
+    }
+  });
+});
+
+describe("formatExactAmount", () => {
+  it("is thousands-separated without a unit, at most 2 decimals", () => {
+    expect(formatExactAmount(146300)).toBe("146,300");
+    expect(formatExactAmount(20506500.000000004)).toBe("20,506,500");
+    expect(formatExactAmount(801041.92)).toBe("801,041.92");
+  });
+
+  it("returns a placeholder for null / non-finite", () => {
+    expect(formatExactAmount(null)).toBe("--");
+    expect(formatExactAmount(undefined)).toBe("--");
+    expect(formatExactAmount(Number.NaN)).toBe("--");
   });
 });
 
