@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from normalizer import ASCENDANT_TIER_BY_BOSS, TARGET_BOSSES, _ascendant_for_boss, normalize_live_history
+from normalizer import S12_ASCENDANT_TIER_BY_BOSS as ASCENDANT_TIER_BY_BOSS, TARGET_BOSSES, _ascendant_for_boss, normalize_live_history
 from contracts import CreateJobRequest
 
 # Real-layer-name regression guard (docs/IMPL_PLAN_RAFFLE_ASCENDANT_MATCH.md).
@@ -26,6 +26,7 @@ def _load_layer_names() -> list[str]:
 
 
 LAYER_NAMES = _load_layer_names()
+RAFFLED_AT = "2026-12-10T00:00:00Z"
 
 
 def _synthetic_layers_and_histories(layer_names: list[str]) -> tuple[dict[str, dict], list[dict]]:
@@ -51,7 +52,7 @@ def test_every_tier_table_entry_resolves_uniquely_against_the_real_layer_vocabul
     layers_by_id[boss_layer_id] = {"boss": {"bossName": BOSS_CODE_TO_DISPLAY_NAME[boss_code], "difficulty": raw_difficulty}}
     boss_history = {"layerId": boss_layer_id}
 
-    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, boss_history)
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, boss_history, RAFFLED_AT)
 
     expected_tier = ASCENDANT_TIER_BY_BOSS[(boss_code, raw_difficulty)]
     assert missing_tier is None, f"{boss_code}/{raw_difficulty} (expected tier {expected_tier!r}) did not resolve uniquely against the real layer vocabulary"
@@ -67,7 +68,7 @@ def test_hard_will_clear_selects_hard_will_ascendant_not_chaos_guardian() -> Non
     layers_by_id[boss_layer_id] = {"boss": {"bossName": "Will", "difficulty": "DIFFICULTY_HARD"}}
     boss_history = {"layerId": boss_layer_id}
 
-    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, boss_history)
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, boss_history, RAFFLED_AT)
 
     assert missing_tier is None
     resolved_layer = layers_by_id[ascendant["layerId"]]
@@ -123,7 +124,7 @@ def test_member_with_only_ascendant_tier_10_never_links_to_any_target_clear(boss
     layers_by_id, histories = _synthetic_layers_and_histories(["Ascendant Tier 10"])
     layers_by_id["boss-under-test"] = {"boss": {"bossName": BOSS_CODE_TO_DISPLAY_NAME[boss_code], "difficulty": raw_difficulty}}
 
-    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, {"layerId": "boss-under-test"})
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, {"layerId": "boss-under-test"}, RAFFLED_AT)
 
     assert ascendant is None
     assert missing_tier == ASCENDANT_TIER_BY_BOSS[(boss_code, raw_difficulty)]
@@ -135,7 +136,7 @@ def test_old_season_layer_names_no_longer_resolve(boss_code: str, raw_difficulty
     layers_by_id, histories = _synthetic_layers_and_histories(old_names)
     layers_by_id["boss-under-test"] = {"boss": {"bossName": BOSS_CODE_TO_DISPLAY_NAME[boss_code], "difficulty": raw_difficulty}}
 
-    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, {"layerId": "boss-under-test"})
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, {"layerId": "boss-under-test"}, RAFFLED_AT)
 
     assert ascendant is None
     assert missing_tier is not None

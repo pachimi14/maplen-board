@@ -19,8 +19,8 @@ FT_ITEM_NAME = "Sealed Mirror World Nodestone"
 # `_boss_distribution_context` return None, so that boss never becomes a clear candidate.
 # Out of scope (user ruling 2026-11-30): Lucid Easy and Normal Guardian Angel Slime (removed from
 # the raffle by the official side), and Lotus/Damien (Tier 1, 2; not added).
-# Must match web contract.js ASCENDANT_TIER_BY_CLEAR exactly.
-ASCENDANT_TIER_BY_BOSS = {
+# Must match web contract.js S12_ASCENDANT_TIER_BY_CLEAR exactly.
+S12_ASCENDANT_TIER_BY_BOSS = {
     ("LUCID", "DIFFICULTY_NORMAL"): "Ascendant Tier 3",
     ("WILL", "DIFFICULTY_EASY"): "Ascendant Tier 4",
     ("LUCID", "DIFFICULTY_HARD"): "Ascendant Tier 5",
@@ -30,6 +30,24 @@ ASCENDANT_TIER_BY_BOSS = {
     ("GLOOM", "DIFFICULTY_NORMAL"): "Ascendant Tier 8",
     ("GLOOM", "DIFFICULTY_CHAOS"): "Ascendant Tier 10",
 }
+# Season-keyed lookup (docs/IMPL_PLAN_RAFFLE_S13_1.md). The official layers reuse the same IDs and
+# names across seasons, so only `raffledAt` can tell which table applies. Entries are
+# (first raffledAt of the season, table), ascending. raffledAt is always `YYYY-MM-DDTHH:MM:SSZ`,
+# so plain string comparison orders by date. S13-1 registers Season 12 only: every raffledAt
+# falls into it.
+SEASON_TIER_TABLES = (
+    ("", S12_ASCENDANT_TIER_BY_BOSS),
+)
+
+
+def ascendant_tier_table(raffled_at: str) -> dict:
+    """Returns the tier table of the latest season whose start <= raffled_at."""
+    table = SEASON_TIER_TABLES[0][1]
+    for start, season_table in SEASON_TIER_TABLES:
+        if start <= raffled_at:
+            table = season_table
+    return table
+
 BOSS_DIFFICULTIES = {"DIFFICULTY_EASY": "EASY", "DIFFICULTY_NORMAL": "NORMAL", "DIFFICULTY_HARD": "HARD", "DIFFICULTY_CHAOS": "CHAOS"}
 CLEAR_CLUSTER_WINDOW = timedelta(hours=1)
 POWER_CRYSTAL_PATTERN = re.compile(
@@ -299,17 +317,17 @@ def _is_ascendant(layer: dict | None) -> bool:
     return any("ascendant" in value.casefold() for value in values)
 
 
-def _boss_distribution_context(layer: dict | None) -> tuple[str, str] | None:
+def _boss_distribution_context(layer: dict | None, raffled_at: str) -> tuple[str, str] | None:
     if not isinstance(layer, dict):
         return None
     boss = layer.get("boss") if isinstance(layer.get("boss"), dict) else {}
     boss_code = TARGET_BOSSES.get(_text(boss.get("bossName")))
     raw_difficulty = _text(boss.get("difficulty"))
     difficulty = BOSS_DIFFICULTIES.get(raw_difficulty)
-    tier = ASCENDANT_TIER_BY_BOSS.get((boss_code, raw_difficulty))
+    tier = ascendant_tier_table(raffled_at).get((boss_code, raw_difficulty))
     return (difficulty, tier) if difficulty and tier else None
 
-def _ascendant_for_boss(histories: list[dict], layers_by_id: dict[str, dict], boss_history: dict) -> tuple[dict | None, str | None]:
+def _ascendant_for_boss(histories: list[dict], layers_by_id: dict[str, dict], boss_history: dict, raffled_at: str) -> tuple[dict | None, str | None]:
     """Resolves the Ascendant-tier history entry that matches the boss/difficulty's target
     tier (LULU-1xx). The upstream API has renamed/split Ascendant layer names before (e.g. a
     single tier was split per boss, and Season 12 renamed every tier to "Ascendant Tier N"),
@@ -325,7 +343,7 @@ def _ascendant_for_boss(histories: list[dict], layers_by_id: dict[str, dict], bo
     boss_layer = layers_by_id.get(_layer_id(boss_history))
     if not isinstance(boss_layer, dict):
         return None, None
-    context = _boss_distribution_context(boss_layer)
+    context = _boss_distribution_context(boss_layer, raffled_at)
     if context is None:
         return None, None
     _difficulty, target_tier = context
@@ -355,7 +373,7 @@ def _ascendant_for_boss(histories: list[dict], layers_by_id: dict[str, dict], bo
         # against production data (a Chaos Guardian Ascendant NESO win double-counted onto a
         # Hard Will clear). If this empties the candidate pool, resolution fails visibly
         # (`ascendant_not_found`, below) instead of guessing.
-        other_target_tiers_cf = {tier.casefold() for tier in ASCENDANT_TIER_BY_BOSS.values() if tier.casefold() != target_tier_cf}
+        other_target_tiers_cf = {tier.casefold() for tier in ascendant_tier_table(raffled_at).values() if tier.casefold() != target_tier_cf}
         prefix = [
             (name, history) for name, history in candidates
             if name.casefold().startswith(target_tier_cf) and name.casefold() not in other_target_tiers_cf
@@ -527,7 +545,7 @@ def normalize_live_history(request: CreateJobRequest, character_histories: dict[
 
         candidates = []
         for layer_id, member_histories in histories_by_layer.items():
-            distribution_context = _boss_distribution_context(layers_by_id.get(layer_id))
+            distribution_context = _boss_distribution_context(layers_by_id.get(layer_id), request.raffledAt)
             if distribution_context is None:
                 continue
             difficulty, ascendant_tier = distribution_context
@@ -556,7 +574,7 @@ def normalize_live_history(request: CreateJobRequest, character_histories: dict[
                         match = cluster.get(character.memberId)
                         if match is not None:
                             history, _party_count = match
-                            ascendant, missing_tier = _ascendant_for_boss(exact_histories.get(character.memberId, []), layers_by_id, history)
+                            ascendant, missing_tier = _ascendant_for_boss(exact_histories.get(character.memberId, []), layers_by_id, history, request.raffledAt)
                             missing_ascendant_tier = missing_ascendant_tier or missing_tier
                             members.append(_member_settlement(character.memberId, boss_code, history, ascendant, item_metadata, difficulty.lower()))
                             history_member_ids.append(character.memberId)

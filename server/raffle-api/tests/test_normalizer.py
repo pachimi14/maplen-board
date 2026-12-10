@@ -49,12 +49,12 @@ def test_all_distributable_boss_difficulties_map_to_ascendant_tiers(
     boss_name: str, difficulty: str, expected: tuple[str, str]
 ) -> None:
     layer = {"boss": {"bossName": boss_name, "difficulty": difficulty}}
-    assert _boss_distribution_context(layer) == expected
+    assert _boss_distribution_context(layer, "2026-12-10T00:00:00Z") == expected
 
 
 def test_lucid_easy_is_not_a_distribution_target_after_season_12() -> None:
     # The official side removed Lucid (Easy) from the Ascendant raffle (user ruling 2026-11-30).
-    assert _boss_distribution_context({"boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_EASY"}}) is None
+    assert _boss_distribution_context({"boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_EASY"}}, "2026-12-10T00:00:00Z") is None
 
 def test_live_normalization_displays_all_wins_and_builds_only_complete_lucid_clear() -> None:
     request = request_for("m1", "m2")
@@ -1035,10 +1035,10 @@ def test_ascendant_prefix_candidate_matching_another_configured_tier_is_excluded
     # must never resolve via that other entry's layer. Verified directly against
     # `_ascendant_for_boss` with a hypothetical vocabulary (today's real tiers no longer collide
     # this way after fix B, so this guards the *class* of defect, not just the one instance).
-    monkeypatch.setattr(normalizer, "ASCENDANT_TIER_BY_BOSS", {
+    monkeypatch.setattr(normalizer, "SEASON_TIER_TABLES", (("", {
         ("LUCID", "DIFFICULTY_HARD"): "Foo Ascendant",
         ("WILL", "DIFFICULTY_HARD"): "Foo Ascendant Bar",
-    })
+    }),))
     layers_by_id = {
         "boss-layer": {"boss": {"bossName": "Lucid", "difficulty": "DIFFICULTY_HARD"}},
         "ascendant-layer": {"contents": {"groupName": "Ascendant Tier Raffle", "layerName": "Foo Ascendant Bar"}},
@@ -1046,7 +1046,7 @@ def test_ascendant_prefix_candidate_matching_another_configured_tier_is_excluded
     histories = [{"layerId": "ascendant-layer", "raffledAt": "2026-08-20T00:00:00Z", "prizes": []}]
     boss_history = {"layerId": "boss-layer"}
 
-    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, boss_history)
+    ascendant, missing_tier = _ascendant_for_boss(histories, layers_by_id, boss_history, "2026-08-20T00:00:00Z")
 
     # Must fail visibly (no candidate, missing_tier set) instead of silently returning the
     # other boss's exact-tier layer just because it happens to start with "Foo Ascendant".
