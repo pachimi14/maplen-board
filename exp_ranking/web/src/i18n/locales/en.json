@@ -688,6 +688,11 @@
       "percentileHighest": "The most expensive in this period",
       "noConfirmedData": "No confirmed data in this period"
     },
+    "priceTable": {
+      "title": "Cost per star",
+      "star": "Star",
+      "price": "Price (NESO)"
+    },
     "chart": {
       "legendExpected": "Expected",
       "legendAverage": "Period average",

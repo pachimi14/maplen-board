@@ -688,6 +688,11 @@
       "percentileHighest": "Đắt nhất trong kỳ này",
       "noConfirmedData": "Không có dữ liệu đã xác nhận trong kỳ này"
     },
+    "priceTable": {
+      "title": "Chi phí mỗi sao",
+      "star": "Sao",
+      "price": "Giá (NESO)"
+    },
     "chart": {
       "legendExpected": "Kỳ vọng",
       "legendAverage": "Trung bình kỳ",

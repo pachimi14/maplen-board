@@ -688,6 +688,11 @@
       "percentileHighest": "แพงที่สุดในช่วงเวลานี้",
       "noConfirmedData": "ไม่มีข้อมูลที่ยืนยันแล้วในช่วงเวลานี้"
     },
+    "priceTable": {
+      "title": "ค่าอัปเกรดต่อดาว",
+      "star": "ดาว",
+      "price": "ราคา (NESO)"
+    },
     "chart": {
       "legendExpected": "ค่าคาดการณ์",
       "legendAverage": "ค่าเฉลี่ยของช่วงเวลา",
