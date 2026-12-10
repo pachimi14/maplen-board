@@ -1,0 +1,17 @@
+{
+  "source": "IMPL_PLAN_SH62 section 3-1 (LULU-213: recursion and exact linear system agreed)",
+  "prices": [146300, 307300, 483900, 677500, 889200, 1120400, 1372500, 1647000, 1945600, 2269800, 2985400, 3731800, 4664700, 5830900, 7288600, 15302300, 16067400, 16870800, 17714300, 18600000, 19530000, 20506500, 21531800, 22608400, 23738800],
+  "cases": [
+    { "start": 0, "target": 1, "expected": 146666.666667 },
+    { "start": 10, "target": 11, "expected": 7108095.238095 },
+    { "start": 0, "target": 15, "expected": 98727746.269292 },
+    { "start": 0, "target": 17, "expected": 334150549.969909 },
+    { "start": 15, "target": 17, "expected": 235422803.700616 },
+    { "start": 0, "target": 21, "expected": 2243927003.45123 },
+    { "start": 0, "target": 22, "expected": 3721054915.658273 },
+    { "start": 15, "target": 22, "expected": 3622327169.38898 },
+    { "start": 17, "target": 22, "expected": 3386904365.688364 },
+    { "start": 22, "target": 25, "expected": 15798305361885.654297 },
+    { "start": 0, "target": 25, "expected": 15802026416801.3125 }
+  ]
+}
