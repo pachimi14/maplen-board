@@ -654,6 +654,7 @@
     "equipment": {
       "label": "裝備",
       "searchPlaceholder": "以裝備名稱或 Item ID 搜尋",
+      "setLabel": "套裝",
       "noMatch": "找不到符合的裝備",
       "maxStarBadge": "最高 ☆{{maxStar}}",
       "loadError": "無法取得裝備清單，請稍後再重新整理。"

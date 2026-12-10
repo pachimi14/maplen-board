@@ -654,6 +654,7 @@
     "equipment": {
       "label": "อุปกรณ์",
       "searchPlaceholder": "ค้นหาด้วยชื่อไอเทมหรือ Item ID",
+      "setLabel": "เซ็ต",
       "noMatch": "ไม่พบอุปกรณ์ที่ตรงกัน",
       "maxStarBadge": "สูงสุด ☆{{maxStar}}",
       "loadError": "ไม่สามารถโหลดรายการอุปกรณ์ได้ โปรดลองอีกครั้งภายหลัง"

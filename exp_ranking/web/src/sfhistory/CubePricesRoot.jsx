@@ -17,6 +17,7 @@ import { resolveCarriedSelection } from "./domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "./selectionStore.js";
 import SfHistoryTabs from "./SfHistoryTabs.jsx";
 import EquipmentSelector from "./components/EquipmentSelector.jsx";
+import EquipmentSetPicker from "./components/EquipmentSetPicker.jsx";
 import CubeTypeSelector from "./components/CubeTypeSelector.jsx";
 import CubeLegend from "./components/CubeLegend.jsx";
 import PeriodTabs from "./components/PeriodTabs.jsx";
@@ -243,6 +244,11 @@ export default function CubePricesRoot() {
           <p className="text-sm text-amber-400">{t("sfhistory.equipment.loadError")}</p>
         ) : selectedItem ? (
           <>
+            <EquipmentSetPicker
+              items={equipmentState.items}
+              selectedItemId={selectedItemId}
+              onSelect={handleSelectEquipment}
+            />
             <div className="flex flex-wrap items-end gap-6">
               <div className="flex flex-col gap-2">
                 <EquipmentSelector

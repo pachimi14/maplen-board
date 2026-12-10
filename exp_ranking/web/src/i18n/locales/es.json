@@ -654,6 +654,7 @@
     "equipment": {
       "label": "Equipo",
       "searchPlaceholder": "Buscar por nombre de objeto o ID",
+      "setLabel": "Set",
       "noMatch": "No se encontró ningún equipo coincidente",
       "maxStarBadge": "hasta ☆{{maxStar}}",
       "loadError": "No se pudo cargar la lista de equipo. Vuelve a intentarlo más tarde."

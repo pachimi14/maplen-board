@@ -11,6 +11,7 @@ import { guessPrefetchItemId, resolveCarriedSelection } from "./domain/selection
 import { getCarriedSelection, setCarriedSelection } from "./selectionStore.js";
 import SfHistoryTabs from "./SfHistoryTabs.jsx";
 import EquipmentSelector from "./components/EquipmentSelector.jsx";
+import EquipmentSetPicker from "./components/EquipmentSetPicker.jsx";
 import StarRangeSelector from "./components/StarRangeSelector.jsx";
 import PeriodTabs from "./components/PeriodTabs.jsx";
 import SfHistoryChart from "./components/SfHistoryChart.jsx";
@@ -258,6 +259,11 @@ export default function SfHistoryRoot() {
           <p className="text-sm text-amber-400">{t("sfhistory.equipment.loadError")}</p>
         ) : selectedItem && isRangeReady(range) ? (
           <>
+            <EquipmentSetPicker
+              items={equipmentState.items}
+              selectedItemId={selectedItemId}
+              onSelect={handleSelectEquipment}
+            />
             <div className="flex flex-wrap items-end gap-6">
               <div className="flex flex-col gap-2">
                 <EquipmentSelector

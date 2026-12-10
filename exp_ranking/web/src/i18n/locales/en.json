@@ -654,6 +654,7 @@
     "equipment": {
       "label": "Equipment",
       "searchPlaceholder": "Search by item name or item ID",
+      "setLabel": "Set",
       "noMatch": "No matching equipment found",
       "maxStarBadge": "up to ☆{{maxStar}}",
       "loadError": "Could not load the equipment list. Please reload later."

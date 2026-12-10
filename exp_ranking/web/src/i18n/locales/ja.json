@@ -654,6 +654,7 @@
     "equipment": {
       "label": "装備",
       "searchPlaceholder": "装備名・アイテムIDで検索",
+      "setLabel": "セット",
       "noMatch": "該当する装備が見つかりません",
       "maxStarBadge": "☆{{maxStar}}まで",
       "loadError": "装備一覧を取得できませんでした。時間をおいて再読み込みしてください。"

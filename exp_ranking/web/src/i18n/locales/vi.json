@@ -654,6 +654,7 @@
     "equipment": {
       "label": "Trang bị",
       "searchPlaceholder": "Tìm theo tên vật phẩm hoặc Item ID",
+      "setLabel": "Bộ",
       "noMatch": "Không tìm thấy trang bị phù hợp",
       "maxStarBadge": "tối đa ☆{{maxStar}}",
       "loadError": "Không thể tải danh sách trang bị. Vui lòng tải lại sau."
