@@ -1338,6 +1338,62 @@
           "itemName": "Arcane Umbra Pirate Shoulder"
         }
       ]
+    },
+    {
+      "itemId": 1032330,
+      "itemName": "Estella Earrings",
+      "aliasItemIds": [
+        1032330
+      ],
+      "maxStar": 22,
+      "aliases": [
+        {
+          "itemId": 1032330,
+          "itemName": "Estella Earrings"
+        }
+      ]
+    },
+    {
+      "itemId": 1113306,
+      "itemName": "Endless Terror",
+      "aliasItemIds": [
+        1113306
+      ],
+      "maxStar": 22,
+      "aliases": [
+        {
+          "itemId": 1113306,
+          "itemName": "Endless Terror"
+        }
+      ]
+    },
+    {
+      "itemId": 1122430,
+      "itemName": "Source of Suffering",
+      "aliasItemIds": [
+        1122430
+      ],
+      "maxStar": 22,
+      "aliases": [
+        {
+          "itemId": 1122430,
+          "itemName": "Source of Suffering"
+        }
+      ]
+    },
+    {
+      "itemId": 1122443,
+      "itemName": "Daybreak Pendant",
+      "aliasItemIds": [
+        1122443
+      ],
+      "maxStar": 22,
+      "aliases": [
+        {
+          "itemId": 1122443,
+          "itemName": "Daybreak Pendant"
+        }
+      ]
     }
   ]
 }
