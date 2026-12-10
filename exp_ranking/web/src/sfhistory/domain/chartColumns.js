@@ -127,3 +127,21 @@ export function filledBandRange(rows, filledBands) {
 
   return { x1: rows[0].displayDate, x2: rows[lastFilledIndex].displayDate };
 }
+
+/**
+ * IMPL_PLAN_SH62 §1-3: the first row at or after `revampAt` (an ISO UTC
+ * string, the 2026-12-10 enhancement revamp), i.e. where the vertical marker
+ * goes. `null` when the marker would carry no information: every row is
+ * already on the new rules (the first row is that row), every row is on the
+ * old rules (no such row), no `revampAt` was given, or `rows` is empty.
+ * Membership is decided from `row.date` (same instant `buildExpectedSeries`
+ * switches rules on); the caller reads `displayDate` off the returned row for
+ * the axis position.
+ */
+export function revampBoundaryRow(rows, revampAt) {
+  if (!Array.isArray(rows) || rows.length === 0 || typeof revampAt !== "string") return null;
+  const boundary = Date.parse(revampAt);
+  if (!Number.isFinite(boundary)) return null;
+  const index = rows.findIndex((row) => Date.parse(row?.date) >= boundary);
+  return index > 0 ? rows[index] : null;
+}

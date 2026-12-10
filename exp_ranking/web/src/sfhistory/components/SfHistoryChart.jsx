@@ -1,7 +1,7 @@
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useTranslation } from "../../i18n/I18nContext.jsx";
 import { withDeltas } from "../domain/series.js";
-import { filledBandRange, isOpenPoint, withChartColumns } from "../domain/chartColumns.js";
+import { filledBandRange, isOpenPoint, revampBoundaryRow, withChartColumns } from "../domain/chartColumns.js";
 import {
   bucketDisplayDate,
   formatAxisDate,
@@ -287,7 +287,7 @@ export function mergeExtraSeriesColumns(mainRows, extraRowsList) {
 // (`CubePricesRoot.jsx`) comparing multiple cube sub-types -- it is a
 // generic "overlay more lines on the same chart" capability, not
 // cube-specific.
-export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket" }) {
+export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt }) {
   const { t, language } = useTranslation();
   const mainData = withChartColumns(withDeltas(series), { pointKind });
   const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth, tooltipLabel }) => ({
@@ -312,6 +312,10 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
   // rationale. Drives both the `<ReferenceArea>` below and the paired
   // legend line (plan (g): "帯が無いときは網掛けの凡例を出さない").
   const bandRange = filledBandRange(data, filledBands);
+  // IMPL_PLAN_SH62 §1-3: only when the caller passes `revampAt` (the SF tab
+  // does; the cube / new-equipment pages do not) AND the visible rows span
+  // both sides of it.
+  const revampRow = revampBoundaryRow(data, revampAt);
 
   return (
     <div>
@@ -353,6 +357,9 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
               width={56}
               axisLine={{ stroke: "#334155" }}
             />
+            {revampRow ? (
+              <ReferenceLine x={revampRow.displayDate} stroke="#f472b6" strokeOpacity={0.8} />
+            ) : null}
             {average != null ? (
               <ReferenceLine y={average} stroke="#fbbf24" strokeDasharray="4 4" strokeOpacity={0.7} />
             ) : null}
@@ -439,6 +446,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
           `provisional` -- the legend text itself ("...current, still-open
           4-hour bucket") only describes the one still-open point, not an
           elapsed-but-unaggregated one. */}
+      {revampRow ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.revampLegend")}</p> : null}
       {data.some((row) => isOpenPoint(row)) ? (
         <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.provisionalLegend")}</p>
       ) : null}

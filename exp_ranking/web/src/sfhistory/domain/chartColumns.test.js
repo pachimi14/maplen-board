@@ -10,7 +10,7 @@
 // from), not just on `closed`/`provisional` flags surviving a pass-through
 // -- this is what would have caught the P0 before it shipped.
 import { describe, expect, it } from "vitest";
-import { filledBandRange, isOpenPoint, withChartColumns } from "./chartColumns.js";
+import { filledBandRange, isOpenPoint, revampBoundaryRow, withChartColumns } from "./chartColumns.js";
 
 function point(date, expected, extra = {}) {
   return { date, expected, provisional: false, closed: true, ...extra };
@@ -156,5 +156,26 @@ describe("withChartColumns pointKind (IMPL_PLAN_SH51 §1-1)", () => {
 
   it('"instant" shows the point\'s own date', () => {
     expect(withChartColumns(rows, { pointKind: "instant" })[0].displayDate).toBe("2026-01-01T00:14:00Z");
+  });
+});
+
+describe("revampBoundaryRow (IMPL_PLAN_SH62 §3 criterion 5)", () => {
+  const AT = "2026-12-10T00:00:00Z";
+  const row = (date) => ({ date, displayDate: date });
+  const OLD = [row("2026-12-09T08:00:00Z"), row("2026-12-09T16:00:00Z")];
+  const NEW = [row("2026-12-10T00:00:00Z"), row("2026-12-10T04:00:00Z")];
+
+  it("all old rules -> null", () => {
+    expect(revampBoundaryRow(OLD, AT)).toBeNull();
+  });
+  it("all new rules -> null", () => {
+    expect(revampBoundaryRow(NEW, AT)).toBeNull();
+  });
+  it("spanning the boundary -> the first row at or after it", () => {
+    expect(revampBoundaryRow([...OLD, ...NEW], AT)).toBe(NEW[0]);
+  });
+  it("no revampAt / empty rows -> null", () => {
+    expect(revampBoundaryRow([...OLD, ...NEW])).toBeNull();
+    expect(revampBoundaryRow([], AT)).toBeNull();
   });
 });

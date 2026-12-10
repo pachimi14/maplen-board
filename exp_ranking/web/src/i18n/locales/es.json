@@ -699,6 +699,7 @@
       "tooltipBucketRangeOpen": "Barra {{start}}–{{end}} (aún no cerrada)",
       "filledBandLegend": "La zona sombreada marca los puntos de un tramo cuyo precio todavía estaba en formación.",
       "provisionalLegend": "El tramo discontinuo es un valor provisional del bloque de 4 horas actual, que todavía no se ha cerrado.",
+      "revampLegend": "La línea vertical marca la renovación de la mejora del 2026-12-10. Los valores anteriores a la línea usan las reglas de entonces; los valores desde la línea en adelante usan las reglas actuales.",
       "loadError": "No se pudo cargar el historial de precios. Vuelve a intentarlo más tarde.",
       "empty": "No hay datos para mostrar"
     },

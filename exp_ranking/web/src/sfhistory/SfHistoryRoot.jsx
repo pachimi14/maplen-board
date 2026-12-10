@@ -14,6 +14,7 @@ import EquipmentSelector from "./components/EquipmentSelector.jsx";
 import StarRangeSelector from "./components/StarRangeSelector.jsx";
 import PeriodTabs from "./components/PeriodTabs.jsx";
 import SfHistoryChart from "./components/SfHistoryChart.jsx";
+import { REVAMP_AT } from "./starforceRevamp.js";
 import SummaryCards from "./components/SummaryCards.jsx";
 import WeekdayHeatmap from "./components/WeekdayHeatmap.jsx";
 import "./sfhistory.css";
@@ -328,7 +329,7 @@ export default function SfHistoryRoot() {
                 // file changes -- `filledBands` was already computed here
                 // (used by `filledBandNotes` two lines above) and was
                 // simply never threaded down to the chart before this.
-                <SfHistoryChart series={periodSeries} average={stats.average} filledBands={filledBands} />
+                <SfHistoryChart series={periodSeries} average={stats.average} filledBands={filledBands} revampAt={REVAMP_AT} />
               )}
             </div>
 

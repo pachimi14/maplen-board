@@ -699,6 +699,7 @@
       "tooltipBucketRangeOpen": "Nến {{start}}–{{end}} (chưa kết thúc)",
       "filledBandLegend": "Vùng tô nền đánh dấu các điểm thuộc khoảng giá vẫn đang hình thành.",
       "provisionalLegend": "Đoạn nét đứt là giá trị tạm thời của nến 4 giờ hiện tại, khoảng này chưa kết thúc.",
+      "revampLegend": "Đường dọc đánh dấu đợt đại tu cường hóa ngày 2026-12-10. Giá trị trước đường dùng quy tắc lúc đó; giá trị từ đường trở đi dùng quy tắc hiện tại.",
       "loadError": "Không thể tải lịch sử giá. Vui lòng tải lại sau.",
       "empty": "Không có dữ liệu để hiển thị"
     },
