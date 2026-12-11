@@ -9,7 +9,13 @@ import {
   cubeTypeIndex,
   hasPointsOnOrAfter,
   resolveCubeColor,
+  CUBE_GRADE_ORDER,
+  DEFAULT_CUBE_GRADE,
+  buildCubePostRevamp,
+  currentCubeGradeValue,
+  preRevampRows,
 } from "./cubeSeries.js";
+import { postColumnCount } from "./postRevamp.js";
 import { computeStats, currentPercentile, sliceByPeriod, withDeltas } from "./series.js";
 import { buildWeekdayHeatmap } from "./weekdayStats.js";
 import { withChartColumns } from "./chartColumns.js";
@@ -292,5 +298,65 @@ describe("hasPointsOnOrAfter", () => {
   });
   it("false for an empty series", () => {
     expect(hasPointsOnOrAfter([], AT)).toBe(false);
+  });
+});
+
+// IMPL_PLAN_SH70: per-grade current price and the post-revamp part of the chart.
+describe("cube grades (IMPL_PLAN_SH70)", () => {
+  const GRADES = [
+    [46400, 85200, 90300, 112800],
+    [53400, 97900, 103800, 129800],
+    [85800, 157500, 166900, 208600],
+    [133170, 244490, 247830, 323840],
+  ];
+
+  it("grade order is rare..legendary and the default is legendary", () => {
+    expect(CUBE_GRADE_ORDER).toEqual(["RARE", "EPIC", "UNIQUE", "LEGENDARY"]);
+    expect(DEFAULT_CUBE_GRADE).toBe("LEGENDARY");
+  });
+
+  it("picks grade x cube (the Twilight Mark values of the plan's criterion 2)", () => {
+    expect(currentCubeGradeValue(GRADES, CUBE_ORDER, "RED", "RARE")).toBe(46400);
+    expect(currentCubeGradeValue(GRADES, CUBE_ORDER, "RED", "LEGENDARY")).toBe(133170);
+    expect(currentCubeGradeValue(GRADES, CUBE_ORDER, "BLACK", "UNIQUE")).toBe(157500);
+    expect(currentCubeGradeValue(GRADES, CUBE_ORDER, "WHITE_ADDITIONAL", "EPIC")).toBe(129800);
+  });
+
+  it("follows the response's cubeOrder, not the constant's order", () => {
+    expect(currentCubeGradeValue(GRADES, ["BLACK", "RED", "ADDITIONAL", "WHITE_ADDITIONAL"], "RED", "RARE")).toBe(85200);
+  });
+
+  it("is null for missing cubeGrades, an unknown cube/grade, or an empty slot", () => {
+    expect(currentCubeGradeValue(null, CUBE_ORDER, "RED", "RARE")).toBeNull();
+    expect(currentCubeGradeValue(GRADES, CUBE_ORDER, "OCCULT", "RARE")).toBeNull();
+    expect(currentCubeGradeValue(GRADES, CUBE_ORDER, "RED", "MYTHIC")).toBeNull();
+    expect(currentCubeGradeValue(GRADES, null, "RED", "RARE")).toBeNull();
+    expect(currentCubeGradeValue([[null, 1, 1, 1]], CUBE_ORDER, "RED", "RARE")).toBeNull();
+    expect(currentCubeGradeValue([[null, 1, 1, 1]], CUBE_ORDER, "RED", "EPIC")).toBeNull();
+  });
+
+  it("preRevampRows keeps only rows dated before the revamp", () => {
+    const rows = [{ date: "2026-12-09T16:00:00Z" }, { date: "2026-12-09T20:00:00Z" }, { date: "2026-12-10T00:00:00Z" }, { date: "2026-12-10T04:00:00Z" }];
+    expect(preRevampRows(rows, "2026-12-10T00:00:00Z").map((row) => row.date)).toEqual(["2026-12-09T16:00:00Z", "2026-12-09T20:00:00Z"]);
+  });
+
+  it("buildCubePostRevamp: one period at the revamp, ceil(rows/4) columns, no tiers", () => {
+    const post = buildCubePostRevamp(133170, 180, { revampAt: "2026-12-10T00:00:00Z" });
+    expect(post.columns).toHaveLength(45);
+    expect(post.tiers).toEqual([]);
+    expect(post.columns.every((column) => column.value === 133170 && column.start === "2026-12-10T00:00:00Z" && column.periodIndex === 0)).toBe(true);
+    expect(post.columns.filter((column) => column.first)).toHaveLength(1);
+    expect(new Set(post.columns.map((column) => column.key)).size).toBe(45);
+    for (const [rows, count] of [[42, 11], [180, 45], [891, 223]]) {
+      expect(buildCubePostRevamp(1, rows, { revampAt: "2026-12-10T00:00:00Z" }).columns).toHaveLength(count);
+      expect(postColumnCount(rows, 1)).toBe(count);
+    }
+  });
+
+  it("buildCubePostRevamp: undefined without a current price or without pre-revamp rows; labels pass through", () => {
+    expect(buildCubePostRevamp(null, 180, { revampAt: "2026-12-10T00:00:00Z" })).toBeUndefined();
+    expect(buildCubePostRevamp(1, 0, { revampAt: "2026-12-10T00:00:00Z" })).toBeUndefined();
+    const labels = { legendPre: "a", legendPost: "b", tooltipKey: "k" };
+    expect(buildCubePostRevamp(1, 8, { revampAt: "2026-12-10T00:00:00Z", labels }).labels).toBe(labels);
   });
 });

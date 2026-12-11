@@ -167,6 +167,15 @@ function normalizeCubesArray(rawCubes) {
   return Array.isArray(rawCubes) ? rawCubes.map(toFiniteOrNull) : null;
 }
 
+/** IMPL_PLAN_SH70: `payload.cubeGrades` -- `[grade][cube]` current prices
+ * (4 grades rare..legendary x the `cubeOrder` cubes). Malformed (not an array
+ * of arrays) -> `null`; an entry that is not a finite number -> `null`. */
+function normalizeCubeGrades(rawGrades) {
+  return Array.isArray(rawGrades) && rawGrades.every(Array.isArray)
+    ? rawGrades.map((row) => row.map(toFiniteOrNull))
+    : null;
+}
+
 /** IMPL_PLAN_SH41 §1: `payload.cubeOrder` -- the fixed sub-type order
  * (`["RED","BLACK","ADDITIONAL","WHITE_ADDITIONAL"]`) the `cubes`/`cubes[]`
  * arrays above are index-aligned to. Passed through as-is (never re-sorted
@@ -191,7 +200,7 @@ function normalizeCubeOrder(rawCubeOrder) {
  */
 export function normalizeLatestPayload(payload, expectedItemId) {
   if (!payload || payload.itemId !== expectedItemId || !Array.isArray(payload.prices)) {
-    return { ok: false, code: "invalidFormat", prices: null, latestUpdatedAt: null, cubes: null, cubeOrder: null, nextUpdateAt: null };
+    return { ok: false, code: "invalidFormat", prices: null, latestUpdatedAt: null, cubes: null, cubeGrades: null, cubeOrder: null, nextUpdateAt: null };
   }
   return {
     ok: true,
@@ -199,6 +208,7 @@ export function normalizeLatestPayload(payload, expectedItemId) {
     prices: payload.prices.map(toFiniteOrNull),
     latestUpdatedAt: typeof payload.latestUpdatedAt === "string" ? payload.latestUpdatedAt : null,
     cubes: normalizeCubesArray(payload.cubes),
+    cubeGrades: normalizeCubeGrades(payload.cubeGrades),
     cubeOrder: normalizeCubeOrder(payload.cubeOrder),
     // IMPL_PLAN_SH69: when the current price window ends; non-string -> null.
     nextUpdateAt: typeof payload.nextUpdateAt === "string" ? payload.nextUpdateAt : null,
@@ -312,6 +322,7 @@ export function createSfHistorySource({
             prices: null,
             latestUpdatedAt: null,
             cubes: null,
+            cubeGrades: null,
             cubeOrder: null,
             nextUpdateAt: null,
           };
@@ -324,6 +335,7 @@ export function createSfHistorySource({
           prices: null,
           latestUpdatedAt: null,
           cubes: null,
+          cubeGrades: null,
           cubeOrder: null,
           nextUpdateAt: null,
         };

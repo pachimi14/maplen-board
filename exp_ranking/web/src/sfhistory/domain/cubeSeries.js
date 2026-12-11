@@ -19,6 +19,10 @@
 // `normalizeCubePricesPayload` already read straight off the server. This
 // file never imports `../starforce.js` and never computes anything; it only
 // picks an array index and renames fields.
+//
+// IMPL_PLAN_SH70: the only import is `./postRevamp.js` (pure helpers shared with
+// the SF tab; it reaches `series.js`/`premium.js`, never `../starforce.js`).
+import { buildPostColumns, buildPostRevampPeriods } from "./postRevamp.js";
 
 /** The 4 cube sub-types this feature tracks, in the same fixed order the
  * server's own `cube.CUBE_SUB_TYPES` uses (`cubeOrder` on every
@@ -216,4 +220,53 @@ export function hasPointsOnOrAfter(series, iso) {
   const boundary = Date.parse(iso);
   if (!Array.isArray(series) || !Number.isFinite(boundary)) return false;
   return series.some((row) => Date.parse(row?.date) >= boundary);
+}
+
+// --- IMPL_PLAN_SH70: per-grade current price + the "now vs. before the
+// revamp" view (same parts as the SF tab, domain/postRevamp.js). ---
+
+/** Potential grades, index-aligned to the server's `cubeGrades[grade][cube]`
+ * (server/sf-history/cube.py#CUBE_GRADE_KEYS). */
+export const CUBE_GRADE_ORDER = ["RARE", "EPIC", "UNIQUE", "LEGENDARY"];
+
+/** IMPL_PLAN_SH70 §3 (A): the grade shown first. */
+export const DEFAULT_CUBE_GRADE = "LEGENDARY";
+
+export const CUBE_GRADE_LABEL_KEYS = {
+  RARE: "sfhistoryCube.grade.rare",
+  EPIC: "sfhistoryCube.grade.epic",
+  UNIQUE: "sfhistoryCube.grade.unique",
+  LEGENDARY: "sfhistoryCube.grade.legendary",
+};
+
+/**
+ * The current price of `cubeType` at `grade`, from `/latest`'s `cubeGrades`.
+ * `null` when the grade/cube is unknown or the slot has no price (a server
+ * without `cubeGrades` gives `null` here, never a guess).
+ */
+export function currentCubeGradeValue(cubeGrades, cubeOrder, cubeType, grade) {
+  const cubeIndex = cubeTypeIndex(cubeOrder, cubeType);
+  const gradeIndex = CUBE_GRADE_ORDER.indexOf(grade);
+  if (cubeIndex < 0 || gradeIndex < 0 || !Array.isArray(cubeGrades)) return null;
+  const row = cubeGrades[gradeIndex];
+  const value = Array.isArray(row) ? row[cubeIndex] : null;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** The rows dated before `revampAt` (the pre-revamp line; same filter the SF tab applies). */
+export function preRevampRows(series, revampAt) {
+  const boundary = Date.parse(revampAt);
+  return (Array.isArray(series) ? series : []).filter((row) => Date.parse(row.date) < boundary);
+}
+
+/**
+ * The `postRevamp` prop of `SfHistoryChart` for the Cube tab: the current price
+ * of the selected grade as one price period starting at the revamp (cube prices
+ * are fixed for two weeks), over the same `ceil(rows / 4)` columns as the SF
+ * tab. No premium tiers. `undefined` without a current price or pre-revamp rows.
+ */
+export function buildCubePostRevamp(currentValue, preRowCount, { revampAt, labels } = {}) {
+  if (typeof currentValue !== "number" || !Number.isFinite(currentValue) || !(preRowCount > 0)) return undefined;
+  const periods = buildPostRevampPeriods([], currentValue, { revampAt, currentStart: revampAt });
+  return { columns: buildPostColumns(periods, preRowCount), tiers: [], ...(labels ? { labels } : {}) };
 }

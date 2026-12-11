@@ -150,6 +150,12 @@ describe("contract: /sf-history/latest", () => {
     expect(result.cubes).toEqual([1, null, null, null]);
     expect(result.cubeOrder).toEqual(["RED", "BLACK", "ADDITIONAL", "WHITE_ADDITIONAL"]);
   });
+
+  // IMPL_PLAN_SH70: `cubeGrades` (grade x cube) must reach the normalized object.
+  it("passes through cubeGrades (IMPL_PLAN_SH70)", () => {
+    const grades = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]];
+    expect(normalizeLatestPayload({ ...payload, cubeGrades: grades }, 1001).cubeGrades).toEqual(grades);
+  });
 });
 
 describe("contract: /sf-history/cube-prices", () => {

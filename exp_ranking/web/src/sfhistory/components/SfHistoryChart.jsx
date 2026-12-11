@@ -116,12 +116,26 @@ export function buildPostModel(postRevamp, preRows) {
   const columns = Array.isArray(postRevamp?.columns) ? postRevamp.columns : [];
   const pre = preRows.map((row) => row.expected).filter(finiteNumber);
   if (!columns.length || !pre.length) return null;
+  // IMPL_PLAN_SH70: overlaid extra lines (`confirmed_<key>` / `bridge_<key>`
+  // columns, only the Cube tab has them) must stay inside the fixed axis, so
+  // they widen the axis range; `low`/`high` (the "x times the pre-revamp
+  // high/low" ratio) stay the main line's own. No extra lines -> identical.
+  const overlay = [];
+  for (const row of preRows) {
+    for (const key of Object.keys(row)) {
+      if ((key.startsWith("confirmed_") || key.startsWith("bridge_")) && finiteNumber(row[key])) overlay.push(row[key]);
+    }
+  }
   const tiers = (Array.isArray(postRevamp.tiers) ? postRevamp.tiers : []).filter((tier) => finiteNumber(tier?.value));
   const columnValues = [...new Set(columns.map((column) => column.value))];
   const values = [...columnValues, ...tiers.map((tier) => tier.value)];
   const low = Math.min(...pre);
   const high = Math.max(...pre);
-  const axis = computeYAxis({ low, high, values });
+  const axis = computeYAxis({
+    low: overlay.length ? Math.min(low, ...overlay) : low,
+    high: overlay.length ? Math.max(high, ...overlay) : high,
+    values,
+  });
   const placementOf = new Map(columnValues.map((value, index) => [value, axis.placement[index]]));
   const plot = (value) => (placementOf.get(value) === "high" ? axis.max : placementOf.get(value) === "low" ? axis.min : value);
   const currentValue = columns[columns.length - 1].value;
@@ -174,7 +188,7 @@ function PostMarks({ xAxisMap, yAxisMap, lastKey, currentY, currentLabel, labelB
   );
 }
 
-function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket", extraTooltips = [] }) {
+function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket", extraTooltips = [], postTooltipKey = "sfhistory.chart.tooltipPostRevamp" }) {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
@@ -183,7 +197,7 @@ function ChartTooltipContent({ active, payload, average, t, language, pointKind 
   if (point.postStart != null) {
     return (
       <div className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm shadow-lg">
-        <div className="text-slate-400">{t("sfhistory.chart.tooltipPostRevamp", { date: formatAxisDate(point.postStart, { locale: language }) })}</div>
+        <div className="text-slate-400">{t(postTooltipKey, { date: formatAxisDate(point.postStart, { locale: language }) })}</div>
         <div className="mt-0.5 font-bold tabular-nums" style={{ color: POST_LABEL_COLOR }}>{formatExactNeso(point.postRaw)}</div>
       </div>
     );
@@ -402,6 +416,10 @@ export function shouldShowRevampLegend(revampRow, revampLegend = true) {
 }
 
 export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true, postRevamp }) {
+  // IMPL_PLAN_SH70: `postRevamp.labels` = { legendPre, legendPost (already
+  // translated strings), tooltipKey (i18n key taking {{date}}) } lets the Cube
+  // tab word the legend/tooltip as prices, not expected costs. Omitted -> the
+  // SF tab's own wording.
   const { t, language } = useTranslation();
   const mainData = withChartColumns(withDeltas(series), { pointKind });
   const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth, tooltipLabel }) => ({
@@ -525,7 +543,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
                 />
               ))
               : null}
-            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} />} />
+            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} postTooltipKey={postRevamp?.labels?.tooltipKey} />} />
             <Line
               type="monotone"
               dataKey="confirmed"
@@ -631,9 +649,9 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
           is unchanged by this plan (plan (f)). */}
       {post ? (
         <p className="mt-1 text-xs text-slate-400">
-          <span style={{ color: mainColor }}>{t("sfhistory.chart.legendPre")}</span>
+          <span style={{ color: mainColor }}>{postRevamp?.labels?.legendPre ?? t("sfhistory.chart.legendPre")}</span>
           {" / "}
-          <span style={{ color: POST_LABEL_COLOR }}>{t("sfhistory.chart.legendPost")}</span>
+          <span style={{ color: POST_LABEL_COLOR }}>{postRevamp?.labels?.legendPost ?? t("sfhistory.chart.legendPost")}</span>
         </p>
       ) : null}
       {bandRange ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.filledBandLegend")}</p> : null}

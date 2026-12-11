@@ -184,6 +184,29 @@ describe("buildPostModel", () => {
   });
 });
 
+// IMPL_PLAN_SH70: overlaid extra lines (Cube tab) widen the axis so they are not clipped;
+// without them nothing changes.
+describe("buildPostModel with overlaid extra lines", () => {
+  const col = (key, value, first = false) => ({ key, periodIndex: 0, first, start: "2026-12-10T00:00:00Z", value });
+  const pre = [100, 150, 200].map((expected, i) => ({ date: `d${i}`, expected }));
+
+  it("an extra line above the main range pushes the axis up; the ratio basis stays the main high", () => {
+    const withExtra = pre.map((row, i) => ({ ...row, [`confirmed_X`]: [400, 500, 600][i], bridge_X: null }));
+    const plain = buildPostModel({ columns: [col("post:0:0", 230, true)], tiers: [] }, pre);
+    const model = buildPostModel({ columns: [col("post:0:0", 230, true)], tiers: [] }, withExtra);
+    expect(model.axis.max).toBeGreaterThanOrEqual(600);
+    expect(plain.axis.max).toBeLessThan(600);
+    expect(model.high).toBe(200);
+    expect(model.low).toBe(100);
+  });
+
+  it("rows without extra columns give exactly the same model as before", () => {
+    const a = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, pre);
+    expect(a.axis.max).toBeLessThanOrEqual(300);
+    expect(a.current.placement).toBe("high");
+  });
+});
+
 describe("buildPostRows", () => {
   it("one unique axis key per column; the period start is the row date", () => {
     const rows = buildPostRows([{ key: "post:0:0", periodIndex: 0, first: true, start: "S", value: 7 }, { key: "post:0:1", periodIndex: 0, first: false, start: "S", value: 7 }]);
