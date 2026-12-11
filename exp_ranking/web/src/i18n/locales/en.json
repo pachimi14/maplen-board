@@ -704,9 +704,7 @@
       "derivedNote": "Steps are derived from current prices (not an official display).",
       "announcedNote": "+25% and +30% use the announced multipliers (not yet seen in actual prices).",
       "unknown": "The premium step could not be determined, so per-step figures are not shown.",
-      "tableNote": "Showing prices at the selected steps.",
-      "dotsNote": "Dots show the expected cost with ☆15–19 and ☆20+ set to each premium step.",
-      "tooltipTitle": "Expected cost at each step"
+      "tableNote": "Showing prices at the selected steps."
     },
     "levels": {
       "lineLabel": "Now {{value}}",
@@ -728,6 +726,7 @@
       "provisionalLegend": "The dashed segment is a provisional value for the current, still-open 4-hour bucket.",
       "revampLegend": "The vertical line marks the 2026-12-10 enhancement revamp. Values before it use the rules of that time; values from it onward use the current rules.",
       "loadError": "Could not load the price history. Please reload later.",
+      "noPreRevamp": "This equipment and range has no history from before the 2026-12-10 revamp. See the cards above for the expected cost at today's prices.",
       "empty": "No data to display"
     },
     "formingBands": {
