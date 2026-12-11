@@ -140,10 +140,14 @@ export function buildPostModel(postRevamp, preRows) {
     const overlayHigh = Math.max(...overlay);
     if (overlayLow < baseAxis.min || overlayHigh > baseAxis.max) {
       const inside = values.filter((_, index) => baseAxis.placement[index] === "in");
-      axis = {
-        ...computeYAxis({ low: Math.min(low, overlayLow), high: Math.max(high, overlayHigh), values: inside }),
-        placement: baseAxis.placement,
-      };
+      const widened = computeYAxis({ low: Math.min(low, overlayLow), high: Math.max(high, overlayHigh), values: inside });
+      // A value that was pinned to the old edge but now lies inside the extended
+      // axis is drawn at its real height ("in"); one still outside stays pinned.
+      const placement = values.map((value, index) => {
+        if (baseAxis.placement[index] === "in") return "in";
+        return value > widened.max ? "high" : value < widened.min ? "low" : "in";
+      });
+      axis = { ...widened, placement };
     }
   }
   const placementOf = new Map(columnValues.map((value, index) => [value, axis.placement[index]]));

@@ -216,6 +216,31 @@ describe("buildPostModel with overlaid extra lines", () => {
     expect(model.current.plotted).toBe(model.axis.max);
   });
 
+  it("a pinned current price that fits the extended axis is drawn at its real height (Black 30D legendary + White overlay)", () => {
+    // main range 86,970..185,642 (limit 234,978), current 244,490, White overlay max 218,757 -> axis 250K
+    const rows = [86970, 150000, 185642].map((expected, i) => ({ date: `d${i}`, expected, confirmed_WHITE: [150000, 218757, 200000][i] }));
+    const plain = buildPostModel({ columns: [col("post:0:0", 244490, true)], tiers: [] }, rows.map(({ confirmed_WHITE, ...r }) => r));
+    expect(plain.current.placement).toBe("high");
+    const model = buildPostModel({ columns: [col("post:0:0", 244490, true)], tiers: [] }, rows);
+    expect(model.axis.max).toBeGreaterThanOrEqual(244490);
+    expect(model.current.placement).toBe("in");
+    expect(model.current.plotted).toBe(244490);
+    expect(model.rows[0].postValue).toBe(244490);
+  });
+
+  it("a tier dot that fits the extended axis is kept, one that does not is dropped", () => {
+    const rows = [100, 150, 200].map((expected, i) => ({ date: `d${i}`, expected, confirmed_X: [150, 400, 300][i] }));
+    const model = buildPostModel({ columns: [col("post:0:0", 230, true)], tiers: [{ label: "+10%", value: 380 }, { label: "+30%", value: 9000 }] }, rows);
+    expect(model.tiers.map((tier) => tier.label)).toEqual(["+10%"]);
+  });
+
+  it("an extended axis that still does not reach the current price keeps it pinned", () => {
+    const rows = [100, 150, 200].map((expected, i) => ({ date: `d${i}`, expected, confirmed_X: [150, 400, 300][i] }));
+    const model = buildPostModel({ columns: [col("post:0:0", 9000, true)], tiers: [] }, rows);
+    expect(model.current.placement).toBe("high");
+    expect(model.current.plotted).toBe(model.axis.max);
+  });
+
   it("rows without extra columns give exactly the same model as before", () => {
     const a = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, pre);
     expect(a.axis.max).toBeLessThanOrEqual(300);
