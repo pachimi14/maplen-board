@@ -667,6 +667,7 @@
     },
     "period": {
       "label": "期間",
+      "compareLabel": "比較期間(改版前)",
       "d7": "7天",
       "d14": "14天",
       "d30": "30天",
@@ -689,29 +690,38 @@
       "percentileHighest": "此期間最高價",
       "noConfirmedData": "此期間沒有已確認的資料"
     },
+    "now": {
+      "title": "{{name}} ☆{{start}}→☆{{target}} 目前的期望強化費",
+      "vsHigher": "比改版前最後 {{days}} 天的平均({{average}})高 {{percent}}%",
+      "vsLower": "比改版前最後 {{days}} 天的平均({{average}})低 {{percent}}%",
+      "vsSame": "與改版前最後 {{days}} 天的平均({{average}})幾乎相同",
+      "untilNext": "此價格在 {{date}} 前不會變動"
+    },
+    "range": {
+      "title": "在改版前最後 {{days}} 天({{from}}〜{{to}})的區間中",
+      "low": "最低 {{value}}",
+      "average": "平均 {{value}}",
+      "high": "最高 {{value}}",
+      "now": "現在",
+      "aboveHigh": "最高價的 {{ratio}} 倍",
+      "belowLow": "最低價的 {{ratio}} 倍"
+    },
     "priceTable": {
       "title": "每一星的強化費用",
       "star": "星",
       "price": "價格 (NESO)"
     },
     "premium": {
-      "title": "溢價階段",
+      "title": "下次更新若加上溢價",
+      "hint": "☆15 以上各階段的價格會乘上溢價倍率",
+      "rowCurrent": "目前價格",
+      "currentMark": "現在",
       "tierLower": "☆15–19",
       "tierUpper": "☆20+",
-      "current": "目前",
-      "selectedExpected": "所選階段的期望值",
-      "nextUpdate": "下次價格更新:{{date}}",
       "derivedNote": "階段是根據目前價格推算的(非官方顯示)。",
       "announcedNote": "+25%、+30% 採用公告的倍率(尚未在實際價格中確認)。",
       "unknown": "無法判定溢價階段,因此不顯示各階段的數字。",
       "tableNote": "顯示所選階段的價格。"
-    },
-    "levels": {
-      "lineLabel": "現在 {{value}}",
-      "legendCurrent": "藍線:現在 {{value}}",
-      "legendCurrentStep": "藍線:現在 {{value}}({{step}})",
-      "legendTiers": "虛線:{{tiers}}",
-      "note": "折線是依 2026-12-10 改版前的規則計算的期望值,期間為改版前最後所選的天數。平均、最高、最低與目前位置也以此期間計算。藍色橫線是以現在價格計算的期望值,虛線是將 ☆15〜19 與 ☆20 以上設為各溢價階段時的期望值。"
     },
     "chart": {
       "legendExpected": "期望值",
@@ -725,6 +735,13 @@
       "filledBandLegend": "網底區段標示價格仍在形成中的資料點。",
       "provisionalLegend": "虛線區段是目前尚未結束的 4 小時 K 線暫定值。",
       "revampLegend": "垂直線標示 2026-12-10 的強化改版。線之前的數值依當時的規則計算,線之後的數值依現行規則計算。",
+      "postNow": "現在 {{value}}",
+      "postNowAbove": "↑ 現在 {{value}}(改版前最高價的 {{ratio}} 倍)",
+      "postNowBelow": "↓ 現在 {{value}}(改版前最低價的 {{ratio}} 倍)",
+      "revampMarker": "{{date}} 改版",
+      "legendPre": "水藍色:改版前規則的期望值",
+      "legendPost": "藍色:改版後(目前價格)",
+      "tooltipPostRevamp": "{{date}}〜 改版後的期望值",
       "loadError": "無法取得價格歷史資料，請稍後再重新整理。",
       "noPreRevamp": "此裝備與範圍沒有 2026-12-10 改版之前的歷史。以現在價格計算的期望值請看上方欄位。",
       "empty": "沒有可顯示的資料"

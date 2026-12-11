@@ -610,3 +610,18 @@ html:not([data-theme-depth="deep"]) .sfh-cube-legend {
   outline: 2px solid var(--sfh-color-current-ring);
   outline-offset: 1px;
 }
+
+/* IMPL_PLAN_SH75 §2-5: rows of the premium table; the selected row takes the
+   same tint as the active period tab. */
+.sfh-premium-row {
+  transition: background-color 0.12s;
+}
+
+.sfh-premium-row:hover {
+  background: color-mix(in srgb, var(--theme-focus) 10%, var(--theme-card-bg));
+}
+
+.sfh-premium-row-selected,
+.sfh-premium-row-selected:hover {
+  background: color-mix(in srgb, var(--theme-focus) 22%, var(--theme-card-bg));
+}

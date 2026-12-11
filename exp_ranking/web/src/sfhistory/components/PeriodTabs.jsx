@@ -10,11 +10,12 @@ const LABEL_KEY_BY_PERIOD = {
   "150D": "sfhistory.period.d150",
 };
 
-export default function PeriodTabs({ value, onChange }) {
+// IMPL_PLAN_SH75 §2-3: `label` lets the SF tab say "比べる期間(改変前)"; omitted -> "期間" as before.
+export default function PeriodTabs({ value, onChange, label }) {
   const { t } = useTranslation();
   return (
     <div className="sfh-select-group">
-      <span className="sfh-field-label">{t("sfhistory.period.label")}</span>
+      <span className="sfh-field-label">{label ?? t("sfhistory.period.label")}</span>
       <div className="sfh-period-tabs" role="tablist">
         {PERIOD_KEYS.map((key) => (
           <button

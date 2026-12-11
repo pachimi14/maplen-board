@@ -1,7 +1,9 @@
-import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Customized, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useTranslation } from "../../i18n/I18nContext.jsx";
 import { withDeltas } from "../domain/series.js";
 import { filledBandRange, isOpenPoint, revampBoundaryRow, withChartColumns } from "../domain/chartColumns.js";
+import { computeYAxis, pickVisibleLabels } from "../domain/postRevamp.js";
+import { REVAMP_AT } from "../starforceRevamp.js";
 import {
   bucketDisplayDate,
   formatAxisDate,
@@ -77,27 +79,115 @@ export function extraTooltipPoint(row, extraTooltips) {
   return null;
 }
 
+const formatMonthDay = (date) => `${date.getUTCMonth() + 1}/${date.getUTCDate()}`;
+const POST_COLOR = "#3b82f6";
+const POST_LABEL_COLOR = "#60a5fa";
+const REVAMP_LINE_COLOR = "#f472b6";
+const isPostKey = (value) => typeof value === "string" && value.startsWith("post:");
+const finiteNumber = (value) => typeof value === "number" && Number.isFinite(value);
+
 /**
- * IMPL_PLAN_SH74 §2-2: horizontal reference lines drawn over the chart.
- * `levels` = `{ current, currentStepLabel, tiers: [{ label, value }] }`
- * (built by viewModel.js; `tiers` holds only the steps that are drawn, lowest
- * first). Returns the lines in draw order (tiers first, the current price on
- * top). A missing / non-finite value is skipped. Pure; no JSX.
+ * IMPL_PLAN_SH75 §2-4: the rows appended after the pre-revamp rows for the
+ * blue line. `columns` = `buildPostColumns`'s output; `plot(value)` = the value
+ * actually drawn (pinned to the axis edge when it is off the axis). `date` is
+ * the period start; `displayDate` (the axis key) is unique per column.
  */
-export function buildLevelLines(levels) {
-  if (!levels) return [];
-  const finite = (value) => typeof value === "number" && Number.isFinite(value);
-  const lines = (Array.isArray(levels.tiers) ? levels.tiers : [])
-    .filter((tier) => finite(tier?.value))
-    .map((tier, index) => ({ key: `tier_${index}`, kind: "tier", y: tier.value, label: tier.label }));
-  if (finite(levels.current)) lines.push({ key: "current", kind: "current", y: levels.current, label: null });
-  return lines;
+export function buildPostRows(columns, plot = (value) => value) {
+  return columns.map((column) => ({
+    date: column.start,
+    displayDate: column.key,
+    postValue: plot(column.value),
+    postRaw: column.value,
+    postStart: column.start,
+    postFirst: column.first,
+    postPeriodIndex: column.periodIndex,
+  }));
+}
+
+/**
+ * IMPL_PLAN_SH75 §2-4: everything the chart needs to draw the post-revamp part,
+ * from `postRevamp = { columns, tiers: [{ label, value }] }` and the pre-revamp
+ * rows. `axis` = `computeYAxis` of the pre-revamp range + every post value;
+ * `plot` pins an off-axis value to the edge; `tiers` = only the dots inside the
+ * axis; `current` = the last column's value and where it sits (`in`/`high`/`low`).
+ * Returns `null` without columns / pre-revamp values.
+ */
+export function buildPostModel(postRevamp, preRows) {
+  const columns = Array.isArray(postRevamp?.columns) ? postRevamp.columns : [];
+  const pre = preRows.map((row) => row.expected).filter(finiteNumber);
+  if (!columns.length || !pre.length) return null;
+  const tiers = (Array.isArray(postRevamp.tiers) ? postRevamp.tiers : []).filter((tier) => finiteNumber(tier?.value));
+  const columnValues = [...new Set(columns.map((column) => column.value))];
+  const values = [...columnValues, ...tiers.map((tier) => tier.value)];
+  const low = Math.min(...pre);
+  const high = Math.max(...pre);
+  const axis = computeYAxis({ low, high, values });
+  const placementOf = new Map(columnValues.map((value, index) => [value, axis.placement[index]]));
+  const plot = (value) => (placementOf.get(value) === "high" ? axis.max : placementOf.get(value) === "low" ? axis.min : value);
+  const currentValue = columns[columns.length - 1].value;
+  return {
+    axis,
+    low,
+    high,
+    rows: buildPostRows(columns, plot),
+    tiers: tiers.filter((_, index) => axis.placement[columnValues.length + index] === "in"),
+    current: { value: currentValue, placement: placementOf.get(currentValue) ?? "in", plotted: plot(currentValue) },
+    revampKey: columns[0].key,
+    periodStarts: columns.filter((column) => column.first && column.periodIndex > 0).map((column) => ({ key: column.key, start: column.start })),
+    lastKey: columns[columns.length - 1].key,
+  };
+}
+
+/**
+ * IMPL_PLAN_SH75 §2-4: the blue point + "今 ..." label at the right edge and the
+ * hollow premium-tier dots with their names (a name within 12px of the last
+ * drawn one is skipped). Drawn through `<Customized>`, which hands over the
+ * chart's axis scales.
+ */
+function PostMarks({ xAxisMap, yAxisMap, lastKey, currentY, currentLabel, labelBelow, tiers }) {
+  const xScale = Object.values(xAxisMap ?? {})[0]?.scale;
+  const yScale = Object.values(yAxisMap ?? {})[0]?.scale;
+  if (!xScale || !yScale) return null;
+  const x = xScale(lastKey);
+  const cy = yScale(currentY);
+  if (!finiteNumber(x) || !finiteNumber(cy)) return null;
+  const tierYs = tiers.map((tier) => yScale(tier.value));
+  const shown = pickVisibleLabels(tierYs);
+  const textProps = { fontSize: 11, paintOrder: "stroke", stroke: "#0f172a", strokeWidth: 3, strokeLinejoin: "round" };
+  return (
+    <g className="sfh-post-marks">
+      {tiers.map((tier, index) => (
+        <g key={tier.label}>
+          <circle cx={x} cy={tierYs[index]} r={3} fill="#0f172a" stroke="#e2e8f0" strokeWidth={1.5} />
+          {shown[index] ? (
+            <text x={x + 7} y={tierYs[index] + 4} fill="#cbd5e1" {...textProps}>
+              {tier.label}
+            </text>
+          ) : null}
+        </g>
+      ))}
+      <circle cx={x} cy={cy} r={4.5} fill={POST_COLOR} stroke="#e2e8f0" strokeWidth={1.5} />
+      <text x={x - 8} y={labelBelow ? cy + 16 : cy - 8} textAnchor="end" fill={POST_LABEL_COLOR} fontWeight={600} {...textProps}>
+        {currentLabel}
+      </text>
+    </g>
+  );
 }
 
 function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket", extraTooltips = [] }) {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
+  // IMPL_PLAN_SH75 §2-4: a post-revamp column -- the period's start and its
+  // expected cost only (no previous-value / average difference).
+  if (point.postStart != null) {
+    return (
+      <div className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm shadow-lg">
+        <div className="text-slate-400">{t("sfhistory.chart.tooltipPostRevamp", { date: formatAxisDate(point.postStart, { locale: language }) })}</div>
+        <div className="mt-0.5 font-bold tabular-nums" style={{ color: POST_LABEL_COLOR }}>{formatExactNeso(point.postRaw)}</div>
+      </div>
+    );
+  }
   // IMPL_PLAN_SH56: a row whose MAIN value is null (e.g. a future point on the
   // "if nobody enhances" dashed line) can still be explained by an extra
   // series that asked for it via `tooltipLabel`.
@@ -311,7 +401,7 @@ export function shouldShowRevampLegend(revampRow, revampLegend = true) {
   return Boolean(revampRow) && revampLegend !== false;
 }
 
-export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true, levels }) {
+export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true, postRevamp }) {
   const { t, language } = useTranslation();
   const mainData = withChartColumns(withDeltas(series), { pointKind });
   const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth, tooltipLabel }) => ({
@@ -324,8 +414,11 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
   const extraTooltips = extraRowsList
     .filter((entry) => entry.tooltipLabel != null)
     .map(({ key, tooltipLabel, color }) => ({ key, label: tooltipLabel, color }));
-  const data = mergeExtraSeriesColumns(mainData, extraRowsList);
-  const levelLines = buildLevelLines(levels);
+  const mainMerged = mergeExtraSeriesColumns(mainData, extraRowsList);
+  // IMPL_PLAN_SH75 §2-4: only the SF tab passes `postRevamp`; everyone else
+  // gets `post === null` and `data === mainMerged` (the same array as before).
+  const post = postRevamp ? buildPostModel(postRevamp, mainMerged) : null;
+  const data = post ? [...mainMerged, ...post.rows] : mainMerged;
 
   if (!data.length) {
     return <div className="flex h-64 items-center justify-center text-sm text-slate-500">{t("sfhistory.chart.empty")}</div>;
@@ -336,18 +429,31 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
   // precedes it) -- `filledBandRange`'s own header has the full contiguity
   // rationale. Drives both the `<ReferenceArea>` below and the paired
   // legend line (plan (g): "帯が無いときは網掛けの凡例を出さない").
-  const bandRange = filledBandRange(data, filledBands);
+  const bandRange = filledBandRange(mainMerged, filledBands);
   // IMPL_PLAN_SH62 §1-3: only when the caller passes `revampAt` (the SF tab
   // does; the cube / new-equipment pages do not) AND the visible rows span
   // both sides of it.
   const revampRow = revampBoundaryRow(data, revampAt);
   const showRevampLegend = shouldShowRevampLegend(revampRow, revampLegend);
 
+  // IMPL_PLAN_SH75 §2-4: "今 X", or with an arrow + the ratio to the
+  // pre-revamp high/low when the price is off the axis (pinned to its edge).
+  let currentLabelText = "";
+  if (post) {
+    const value = formatCompactNeso(post.current.value);
+    currentLabelText = post.current.placement === "high"
+      ? t("sfhistory.chart.postNowAbove", { value, ratio: (post.current.value / post.high).toFixed(2) })
+      : post.current.placement === "low"
+        ? t("sfhistory.chart.postNowBelow", { value, ratio: (post.current.value / post.low).toFixed(2) })
+        : t("sfhistory.chart.postNow", { value });
+  }
+  const revampAtDate = new Date(REVAMP_AT);
+
   return (
     <div>
       <div className="h-64 md:h-80">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 12, right: 16, left: 8, bottom: 4 }}>
+          <LineChart data={data} margin={{ top: 12, right: post ? 44 : 16, left: 8, bottom: 4 }}>
             {/* Rendered FIRST (before the grid/axes/lines below) so every
                 other layer -- grid, average reference line, the data lines
                 and their dots, the tooltip cursor -- draws on TOP of the
@@ -371,13 +477,14 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
                 raw `date` (bucket start) -- see that function's doc comment. */}
             <XAxis
               dataKey="displayDate"
-              tickFormatter={(value) => formatAxisDate(value, { locale: language })}
+              tickFormatter={(value) => (isPostKey(value) ? "" : formatAxisDate(value, { locale: language }))}
               tick={{ fill: "#94a3b8", fontSize: 11 }}
               minTickGap={24}
               axisLine={{ stroke: "#334155" }}
             />
             <YAxis
-              domain={["auto", "auto"]}
+              domain={post ? [post.axis.min, post.axis.max] : ["auto", "auto"]}
+              ticks={post ? post.axis.ticks : undefined}
               tickFormatter={formatCompactNeso}
               tick={{ fill: "#94a3b8", fontSize: 11 }}
               width={56}
@@ -386,29 +493,38 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
             {revampRow ? (
               <ReferenceLine x={revampRow.displayDate} stroke="#f472b6" strokeOpacity={0.8} />
             ) : null}
-            {average != null ? (
+            {average != null && !post ? (
               <ReferenceLine y={average} stroke="#fbbf24" strokeDasharray="4 4" strokeOpacity={0.7} />
             ) : null}
-            {/* IMPL_PLAN_SH74 §2-2: grey dotted line per drawn premium step, blue
-                solid line for the current price (value written inside the right
-                edge). `extendDomain` widens the Y axis so every line is visible;
-                `yAxisId={0}` must be explicit: recharts 2.15 reads it from the
-                element's own props (defaultProps are not applied under React
-                19) and without it the domain is silently not extended.
-                Drawn only when the caller passes `levels` (SF tab). */}
-            {levelLines.map((line) => (line.kind === "tier" ? (
-              <ReferenceLine key={line.key} y={line.y} yAxisId={0} stroke="#64748b" strokeWidth={1} strokeDasharray="2 3" ifOverflow="extendDomain" />
-            ) : (
+            {/* IMPL_PLAN_SH75 §2-4: the revamp line at the first post-revamp
+                column (label at its foot) and, for 2nd+ price periods, the
+                period's start date under the axis. Only with `postRevamp`. */}
+            {post ? (
               <ReferenceLine
-                key={line.key}
-                y={line.y}
-                yAxisId={0}
-                stroke="#3b82f6"
-                strokeWidth={2}
-                ifOverflow="extendDomain"
-                label={{ value: t("sfhistory.levels.lineLabel", { value: formatCompactNeso(line.y) }), position: "insideTopRight", fill: "#60a5fa", fontSize: 11 }}
+                x={post.revampKey}
+                stroke={REVAMP_LINE_COLOR}
+                strokeOpacity={0.8}
+                label={({ viewBox }) => (
+                  <text x={viewBox.x + 4} y={viewBox.y + viewBox.height - 6} fill={REVAMP_LINE_COLOR} fontSize={11} paintOrder="stroke" stroke="#0f172a" strokeWidth={3}>
+                    {t("sfhistory.chart.revampMarker", { date: formatMonthDay(revampAtDate) })}
+                  </text>
+                )}
               />
-            )))}
+            ) : null}
+            {post
+              ? post.periodStarts.map((period) => (
+                <ReferenceLine
+                  key={period.key}
+                  x={period.key}
+                  stroke="transparent"
+                  label={({ viewBox }) => (
+                    <text x={viewBox.x} y={viewBox.y + viewBox.height + 14} textAnchor="middle" fill="#94a3b8" fontSize={11}>
+                      {formatAxisDate(period.start, { locale: language })}
+                    </text>
+                  )}
+                />
+              ))
+              : null}
             <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} />} />
             <Line
               type="monotone"
@@ -476,6 +592,32 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
                 legendType="none"
               />
             ))}
+            {post ? (
+              <Line
+                type="stepAfter"
+                dataKey="postValue"
+                stroke={POST_COLOR}
+                strokeWidth={2.5}
+                dot={false}
+                activeDot={{ r: 4, fill: POST_COLOR, stroke: "#e2e8f0", strokeWidth: 1.5 }}
+                connectNulls={false}
+                isAnimationActive={false}
+                legendType="none"
+              />
+            ) : null}
+            {post ? (
+              <Customized
+                component={
+                  <PostMarks
+                    lastKey={post.lastKey}
+                    currentY={post.current.plotted}
+                    currentLabel={currentLabelText}
+                    labelBelow={post.current.placement === "high"}
+                    tiers={post.tiers}
+                  />
+                }
+              />
+            ) : null}
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -487,17 +629,11 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
           actually drawn (plan (g)). This is a SEPARATE line from
           `provisionalLegend` below -- the existing dashed-line legend text
           is unchanged by this plan (plan (f)). */}
-      {levelLines.length ? (
+      {post ? (
         <p className="mt-1 text-xs text-slate-400">
-          {levelLines.some((line) => line.kind === "current")
-            ? t(levels.currentStepLabel ? "sfhistory.levels.legendCurrentStep" : "sfhistory.levels.legendCurrent", { value: formatCompactNeso(levels.current), step: levels.currentStepLabel })
-            : null}
-          {levelLines.some((line) => line.kind === "current") && levelLines.some((line) => line.kind === "tier") ? " / " : null}
-          {levelLines.some((line) => line.kind === "tier")
-            ? t("sfhistory.levels.legendTiers", {
-              tiers: levelLines.filter((line) => line.kind === "tier").map((line) => `${line.label} ${formatCompactNeso(line.y)}`).join(" · "),
-            })
-            : null}
+          <span style={{ color: mainColor }}>{t("sfhistory.chart.legendPre")}</span>
+          {" / "}
+          <span style={{ color: POST_LABEL_COLOR }}>{t("sfhistory.chart.legendPost")}</span>
         </p>
       ) : null}
       {bandRange ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.filledBandLegend")}</p> : null}

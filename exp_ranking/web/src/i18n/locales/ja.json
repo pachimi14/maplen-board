@@ -667,6 +667,7 @@
     },
     "period": {
       "label": "期間",
+      "compareLabel": "比べる期間(改変前)",
       "d7": "7日",
       "d14": "14日",
       "d30": "30日",
@@ -689,29 +690,38 @@
       "percentileHighest": "この期間で最も高い",
       "noConfirmedData": "この期間に確定データがありません"
     },
+    "now": {
+      "title": "{{name}} ☆{{start}}→☆{{target}} の今の期待強化費",
+      "vsHigher": "改変前の最後の{{days}}日の平均({{average}})より {{percent}}% 高い",
+      "vsLower": "改変前の最後の{{days}}日の平均({{average}})より {{percent}}% 安い",
+      "vsSame": "改変前の最後の{{days}}日の平均({{average}})とほぼ同じ",
+      "untilNext": "この価格は {{date}} まで変わりません"
+    },
+    "range": {
+      "title": "改変前の最後の{{days}}日({{from}}〜{{to}})の幅の中で",
+      "low": "安値 {{value}}",
+      "average": "平均 {{value}}",
+      "high": "高値 {{value}}",
+      "now": "今",
+      "aboveHigh": "高値の{{ratio}}倍",
+      "belowLow": "安値の{{ratio}}倍"
+    },
     "priceTable": {
       "title": "1段ごとの強化費",
       "star": "星",
       "price": "価格 (NESO)"
     },
     "premium": {
-      "title": "プレミアム段階",
+      "title": "次の更新でプレミアムが付いたら",
+      "hint": "☆15 以上の段の価格に、プレミアムの倍率がかかります",
+      "rowCurrent": "今の価格",
+      "currentMark": "今",
       "tierLower": "☆15〜19",
       "tierUpper": "☆20 以上",
-      "current": "現在",
-      "selectedExpected": "選んだ段階での期待値",
-      "nextUpdate": "次の価格更新: {{date}}",
       "derivedNote": "段階は現在の価格から割り出しています(公式の表示ではありません)。",
       "announcedNote": "+25%・+30% は公式告知の倍率です(実際の価格ではまだ確認できていません)。",
       "unknown": "プレミアム段階を判定できないため、段階別の表示は出していません。",
       "tableNote": "選んだ段階での価格を表示しています。"
-    },
-    "levels": {
-      "lineLabel": "今 {{value}}",
-      "legendCurrent": "青線: 今 {{value}}",
-      "legendCurrentStep": "青線: 今 {{value}}({{step}})",
-      "legendTiers": "点線: {{tiers}}",
-      "note": "線は、2026-12-10 の改変より前のルールで計算した期待値で、期間は改変前の最後の選んだ日数分です。平均・高値・安値・現在の位置もこの期間で計算しています。青い横線は今の価格での期待値、点線は ☆15〜19 と ☆20 以上をそろえて各プレミアム段階にしたときの期待値です。"
     },
     "chart": {
       "legendExpected": "期待値",
@@ -725,6 +735,13 @@
       "filledBandLegend": "網掛けの区間は、価格形成中だった帯を含みます。",
       "provisionalLegend": "破線の区間は、まだ終了していない直近の4時間足の暫定値です。",
       "revampLegend": "縦線は 2026-12-10 の強化改変です。線より前は当時のルール、線から後は現在のルールで計算した期待値です。",
+      "postNow": "今 {{value}}",
+      "postNowAbove": "↑ 今 {{value}}(改変前の高値の {{ratio}} 倍)",
+      "postNowBelow": "↓ 今 {{value}}(改変前の安値の {{ratio}} 倍)",
+      "revampMarker": "{{date}} 改変",
+      "legendPre": "水色: 改変前のルールでの期待値",
+      "legendPost": "青: 改変後(今の価格)",
+      "tooltipPostRevamp": "{{date}}〜 改変後の期待値",
       "loadError": "価格履歴を取得できませんでした。時間をおいて再読み込みしてください。",
       "noPreRevamp": "この装備・範囲には、2026-12-10 の改変より前の履歴がありません。今の価格での期待値は上の欄をご覧ください。",
       "empty": "表示できるデータがありません"
