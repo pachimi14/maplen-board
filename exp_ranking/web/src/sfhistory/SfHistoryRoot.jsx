@@ -7,6 +7,7 @@ import { sfHistorySource } from "./integrations/sfHistorySource.js";
 import { computeCurrentExpected, DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, selectInitialItem } from "./domain/series.js";
 import { buildScreenModel, isRangeReady } from "./domain/viewModel.js";
 import { detectPremiumSteps, swapPremiumPrices } from "./domain/premium.js";
+import { reconcilePremiumPick } from "./domain/premiumPick.js";
 import { formatBandRange, formatFormingBandRanges, formatTimestamp, formatTooltipDate, groupFilledBands } from "./domain/format.js";
 import { guessPrefetchItemId, resolveCarriedSelection } from "./domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "./selectionStore.js";
@@ -242,8 +243,9 @@ export default function SfHistoryRoot() {
 
   // IMPL_PLAN_SH67 §4-1: premium steps are derived from the current prices.
   // The selection is screen-only state tagged with the context it was made
-  // in (item, range, current steps); any change of that context makes the
-  // tag stale, which reads as "back to the current steps" -- no reset effect.
+  // in (item, range, current steps). When that context changes the pick is
+  // dropped (render-phase adjustment below, `reconcilePremiumPick`), so
+  // returning to an earlier context starts from the current steps again.
   const premiumSteps = useMemo(
     () => (latestState.status === "ready" ? detectPremiumSteps(latestState.prices) : null),
     [latestState],
@@ -261,6 +263,8 @@ export default function SfHistoryRoot() {
   const premiumKey = isRangeReady(range) && premiumSteps
     ? `${selectedItemId}|${range.startStar}|${range.targetStar}|${premiumSteps.lower}|${premiumSteps.upper}`
     : null;
+  const keptPremiumPick = reconcilePremiumPick(premiumPick, premiumKey);
+  if (keptPremiumPick !== premiumPick) setPremiumPick(keptPremiumPick);
   const premiumSelected = premiumSteps && premiumPick && premiumPick.key === premiumKey
     ? { lower: premiumPick.lower, upper: premiumPick.upper }
     : premiumSteps && { lower: premiumSteps.lower, upper: premiumSteps.upper };
