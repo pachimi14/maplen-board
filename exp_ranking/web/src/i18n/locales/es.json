@@ -704,9 +704,14 @@
       "derivedNote": "Los niveles se deducen de los precios actuales (no es un dato oficial).",
       "announcedNote": "+25% y +30% usan los multiplicadores anunciados (aún no vistos en precios reales).",
       "unknown": "No se pudo determinar el nivel premium, por lo que no se muestran las cifras por nivel.",
-      "tableNote": "Mostrando los precios con los niveles elegidos.",
-      "dotsNote": "Los puntos muestran el coste esperado con ☆15–19 y ☆20+ en cada nivel de premium.",
-      "tooltipTitle": "Coste esperado en cada nivel"
+      "tableNote": "Mostrando los precios con los niveles elegidos."
+    },
+    "levels": {
+      "lineLabel": "Ahora {{value}}",
+      "legendCurrent": "Línea azul: ahora {{value}}",
+      "legendCurrentStep": "Línea azul: ahora {{value}} ({{step}})",
+      "legendTiers": "Punteadas: {{tiers}}",
+      "note": "La línea muestra el coste esperado con las reglas anteriores a la renovación del 2026-12-10, durante los últimos días elegidos antes de ella. El promedio, el máximo, el mínimo y la posición actual se calculan en el mismo período. La línea horizontal azul es el coste esperado con los precios de hoy; las punteadas son el coste esperado con ☆15–19 y ☆20+ en cada nivel de premium."
     },
     "chart": {
       "legendExpected": "Esperado",
@@ -721,6 +726,7 @@
       "provisionalLegend": "El tramo discontinuo es un valor provisional del bloque de 4 horas actual, que todavía no se ha cerrado.",
       "revampLegend": "La línea vertical marca la renovación de la mejora del 2026-12-10. Los valores anteriores a la línea usan las reglas de entonces; los valores desde la línea en adelante usan las reglas actuales.",
       "loadError": "No se pudo cargar el historial de precios. Vuelve a intentarlo más tarde.",
+      "noPreRevamp": "Este equipo y rango no tiene historial anterior a la renovación del 2026-12-10. Consulta las tarjetas de arriba para el coste esperado con los precios de hoy.",
       "empty": "No hay datos para mostrar"
     },
     "formingBands": {

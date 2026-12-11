@@ -6,7 +6,7 @@ import { setDashboardThemeColor, setDashboardThemeDepth } from "../taskManager/d
 import { sfHistorySource } from "./integrations/sfHistorySource.js";
 import { computeCurrentExpected, DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, selectInitialItem } from "./domain/series.js";
 import { buildScreenModel, isRangeReady } from "./domain/viewModel.js";
-import { detectPremiumSteps, PREMIUM_MULTIPLIERS, swapPremiumPrices } from "./domain/premium.js";
+import { detectPremiumSteps, swapPremiumPrices } from "./domain/premium.js";
 import { reconcilePremiumPick } from "./domain/premiumPick.js";
 import { formatBandRange, formatFormingBandRanges, formatTimestamp, formatTooltipDate, groupFilledBands } from "./domain/format.js";
 import { guessPrefetchItemId, resolveCarriedSelection } from "./domain/selectionCarry.js";
@@ -17,19 +17,10 @@ import EquipmentSetPicker from "./components/EquipmentSetPicker.jsx";
 import StarRangeSelector from "./components/StarRangeSelector.jsx";
 import PeriodTabs from "./components/PeriodTabs.jsx";
 import SfHistoryChart from "./components/SfHistoryChart.jsx";
-import { REVAMP_AT } from "./starforceRevamp.js";
 import SummaryCards from "./components/SummaryCards.jsx";
 import StepPriceTable from "./components/StepPriceTable.jsx";
 import PremiumPanel from "./components/PremiumPanel.jsx";
 import "./sfhistory.css";
-
-// IMPL_PLAN_SH72 §3: one colour per premium step (+0%..+30%) for the dots on
-// the update rows. None of them is the main cyan, the revamp-marker pink or the
-// average amber. Labels are the same "+N%" the premium panel uses.
-const PREMIUM_TIERS = PREMIUM_MULTIPLIERS.map((multiplier, step) => ({
-  color: ["#a78bfa", "#4ade80", "#fb923c", "#f8fafc", "#ef4444"][step],
-  label: `+${Math.round((multiplier - 1) * 100)}%`,
-}));
 
 /**
  * `#/starforce` (IMPL_PLAN_SH5 §0/§2): pick a piece of gear and a star
@@ -212,7 +203,7 @@ export default function SfHistoryRoot() {
   // IMPL_PLAN_SH29 §4: `fullSeries` is no longer read here -- WeekdayHeatmap
   // now takes `periodSeries` (see below) -- `buildScreenModel` still returns
   // it (viewModel.js untouched; other future call sites may still want it).
-  const { periodSeries, chartSeries, stats, currentExpected, percentile, filledBands, premiumDotsVisible } = useMemo(
+  const { periodSeries, chartSeries, stats, currentExpected, percentile, filledBands, levels, hasPreRevampHistory } = useMemo(
     () => buildScreenModel({ range, period, pricesState, latestState }),
     [range, period, pricesState, latestState],
   );
@@ -387,10 +378,17 @@ export default function SfHistoryRoot() {
                 // file changes -- `filledBands` was already computed here
                 // (used by `filledBandNotes` two lines above) and was
                 // simply never threaded down to the chart before this.
-                <>
-                  <SfHistoryChart series={chartSeries} average={stats.average} filledBands={filledBands} revampAt={REVAMP_AT} premiumTiers={premiumDotsVisible ? PREMIUM_TIERS : undefined} />
-                  {premiumDotsVisible ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.premium.dotsNote")}</p> : null}
-                </>
+                // IMPL_PLAN_SH74 §2: the line is the pre-revamp history only; the
+                // current price and the premium steps are horizontal lines
+                // (`levels`). No vertical revamp line / legend on this tab.
+                hasPreRevampHistory ? (
+                  <>
+                    <SfHistoryChart series={chartSeries} average={stats.average} filledBands={filledBands} levels={levels ?? undefined} />
+                    <p className="mt-1 text-xs text-slate-500">{t("sfhistory.levels.note")}</p>
+                  </>
+                ) : (
+                  <p className="py-8 text-center text-sm text-slate-500">{t("sfhistory.chart.noPreRevamp")}</p>
+                )
               )}
             </div>
 

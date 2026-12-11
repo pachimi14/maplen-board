@@ -288,14 +288,13 @@ describe("buildScreenModel revamp switch (IMPL_PLAN_SH62)", () => {
   });
 });
 
-describe("buildScreenModel update rows and premium dots (IMPL_PLAN_SH72)", () => {
+describe("buildScreenModel pre-revamp line and price levels (IMPL_PLAN_SH74)", () => {
   const twilight = reference.equipment["1012757"].prices;
   const staff = reference.equipment["1382265"].prices;
   const HOUR = 3_600_000;
   const iso = (ms) => new Date(ms).toISOString().replace(".000Z", "Z");
   const run = (count, start, prices) =>
     Array.from({ length: count }, (_, i) => ({ date: iso(Date.parse(start) + i * 4 * HOUR), prices }));
-  const scaled = (prices, factor) => prices.map((p) => (typeof p === "number" ? p * factor : p));
   const build = (points, { range = { startStar: 0, targetStar: 22 }, period = "30D", latest = twilight } = {}) =>
     buildScreenModel({
       range,
@@ -303,55 +302,63 @@ describe("buildScreenModel update rows and premium dots (IMPL_PLAN_SH72)", () =>
       pricesState: { status: "ready", points },
       latestState: { status: "ready", prices: latest },
     });
-  const before = (prices) => run(6, "2026-12-09T00:00:00Z", prices);
+  // 6 pre-revamp rows (12-09 00:00..20:00) then 84 post-revamp rows
+  const mixed = (prices) => [...run(6, "2026-12-09T00:00:00Z", prices), ...run(84, "2026-12-10T00:00:00Z", prices)];
 
-  it("84 post-revamp points at one price -> one update row (12-10); pre-revamp rows identical to the 4h series", () => {
-    const points = [...before(twilight), ...run(84, "2026-12-10T00:00:00Z", twilight)];
-    const model = build(points);
-    expect(model.chartSeries).toHaveLength(7);
-    expect(model.chartSeries[6]).toMatchObject({ date: "2026-12-10T00:00:00Z", updateRow: true, closed: true });
-    expect(model.chartSeries.slice(0, 6)).toEqual(model.periodSeries.slice(0, 6));
-    expect(model.periodSeries).toHaveLength(90); // heatmap input keeps every 4h point
+  it("the chart line holds only the pre-revamp rows (old rules); the 4h series for the heatmap is unchanged", () => {
+    const model = build(mixed(twilight));
+    expect(model.chartSeries).toHaveLength(6);
+    expect(model.chartSeries.every((row) => Date.parse(row.date) < Date.parse("2026-12-10T00:00:00Z"))).toBe(true);
+    expect(model.chartSeries).toEqual(model.fullSeries.slice(0, 6));
+    expect(model.periodSeries).toHaveLength(90);
   });
 
-  it("statistics come from the drawn rows: pre-revamp-only period is unchanged, a post-revamp period counts 1 per update", () => {
-    const pre = build(before(twilight));
-    expect(pre.stats.count).toBe(6);
-    expect(pre.stats.average).toBe(computeStatsOf(pre.periodSeries).average);
-    expect(pre.percentile).toBe(currentPercentileOf(pre.periodSeries, pre.currentExpected));
-    const post = build([...before(twilight), ...run(84, "2026-12-10T00:00:00Z", twilight)]);
-    expect(post.stats.count).toBe(7);
+  it("the period is the last N days of the pre-revamp rows, not of all rows", () => {
+    const points = [...run(60, "2026-11-29T00:00:00Z", twilight), ...run(84, "2026-12-10T00:00:00Z", twilight)];
+    const model = build(points, { period: "7D" });
+    expect(model.chartSeries).toHaveLength(42); // 7 days x 6, all before the revamp
+    expect(model.chartSeries.at(-1).date).toBe(points[59].date);
+    expect(model.periodSeries.every((row) => Date.parse(row.date) >= Date.parse("2026-12-10T00:00:00Z"))).toBe(true);
   });
 
-  it("two updates (84 @ P1, 3 @ P2) -> 2 update rows, adjacent; last row is the 12-24 update (nothing after it)", () => {
-    const model = build([...before(twilight), ...run(84, "2026-12-10T00:00:00Z", twilight), ...run(3, "2026-12-24T00:00:00Z", scaled(twilight, 1.2))]);
-    const updates = model.chartSeries.filter((row) => row.updateRow);
-    expect(updates.map((row) => row.date)).toEqual(["2026-12-10T00:00:00Z", "2026-12-24T00:00:00Z"]);
-    expect(model.chartSeries.at(-1).date).toBe("2026-12-24T00:00:00Z");
+  it("statistics and position come from the drawn pre-revamp rows against today's value", () => {
+    const model = build(mixed(twilight));
+    expect(model.stats.count).toBe(6);
+    expect(model.stats).toEqual(computeStatsOf(model.chartSeries));
+    expect(model.percentile).toBe(currentPercentileOf(model.chartSeries, model.currentExpected));
+    expect(model.hasPreRevampHistory).toBe(true);
   });
 
-  it("update rows carry 5 tier values and dots (Twilight: +15% not drawn); non-update rows carry none", () => {
-    const model = build([...before(twilight), ...run(3, "2026-12-10T00:00:00Z", twilight)]);
-    const row = model.chartSeries.at(-1);
-    expect(row.premiumValues).toHaveLength(5);
-    expect([0, 1, 2, 3, 4].map((k) => row[`tier_${k}`] != null)).toEqual([true, true, false, true, true]);
-    expect(model.premiumDotsVisible).toBe(true);
-    expect(model.chartSeries[0].tier_0).toBeUndefined();
+  it("no pre-revamp rows (or no expected value in them) -> hasPreRevampHistory is false", () => {
+    const post = build(run(10, "2026-12-10T00:00:00Z", twilight));
+    expect(post.chartSeries).toEqual([]);
+    expect(post.hasPreRevampHistory).toBe(false);
+    const holey = build(run(6, "2026-12-09T00:00:00Z", twilight.map(() => null)));
+    expect(holey.hasPreRevampHistory).toBe(false);
   });
 
-  it("Staff (step 0): +0% not drawn; target <= 15 -> no dots at all", () => {
-    const staffModel = build([...before(staff), ...run(2, "2026-12-10T00:00:00Z", staff)], { latest: staff });
-    expect(staffModel.chartSeries.at(-1).tier_0).toBeNull();
-    expect(staffModel.chartSeries.at(-1).tier_1).not.toBeNull();
-    const low = build([...before(twilight), ...run(2, "2026-12-10T00:00:00Z", twilight)], { range: { startStar: 0, targetStar: 15 } });
-    expect(low.premiumDotsVisible).toBe(false);
-    expect(low.chartSeries.every((row) => [0, 1, 2, 3, 4].every((k) => row[`tier_${k}`] == null))).toBe(true);
+  it("levels: current = the current value; Twilight draws +0/+10/+25/+30 (+15% is the current step, not drawn)", () => {
+    const model = build(mixed(twilight));
+    expect(model.levels.current).toBe(model.currentExpected);
+    expect(model.levels.currentStepLabel).toBe("+15%");
+    expect(model.levels.tiers.map((tier) => tier.label)).toEqual(["+0%", "+10%", "+25%", "+30%"]);
+    expect(model.levels.tiers.every((tier, k, all) => k === 0 || all[k - 1].value < tier.value)).toBe(true);
   });
 
-  it("a period with no post-revamp point has no update row; prices not ready -> empty", () => {
-    expect(build(before(twilight)).chartSeries.some((row) => row.updateRow)).toBe(false);
+  it("levels: Staff (step +0%) does not draw +0%; target <= 15 -> only the current line; no current value -> null", () => {
+    const staffModel = build(mixed(staff), { latest: staff });
+    expect(staffModel.levels.currentStepLabel).toBe("+0%");
+    expect(staffModel.levels.tiers.map((tier) => tier.label)).toEqual(["+10%", "+15%", "+25%", "+30%"]);
+    const low = build(mixed(twilight), { range: { startStar: 0, targetStar: 15 } });
+    expect(low.levels).toEqual({ current: low.currentExpected, currentStepLabel: null, tiers: [] });
+    const noLatest = buildScreenModel({ range: { startStar: 0, targetStar: 22 }, period: "30D", pricesState: { status: "ready", points: mixed(twilight) }, latestState: { status: "loading" } });
+    expect(noLatest.levels).toBeNull();
+  });
+
+  it("prices not ready -> empty", () => {
     const idle = buildScreenModel({ range: { startStar: 0, targetStar: 22 }, period: "30D", pricesState: { status: "loading" }, latestState: null });
     expect(idle.chartSeries).toEqual([]);
-    expect(idle.premiumDotsVisible).toBe(false);
+    expect(idle.hasPreRevampHistory).toBe(false);
+    expect(idle.levels).toBeNull();
   });
 });

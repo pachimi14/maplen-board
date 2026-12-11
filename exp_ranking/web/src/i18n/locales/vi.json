@@ -704,9 +704,14 @@
       "derivedNote": "Các bậc được suy ra từ giá hiện tại (không phải hiển thị chính thức).",
       "announcedNote": "+25% và +30% dùng hệ số đã công bố (chưa thấy trong giá thực tế).",
       "unknown": "Không xác định được bậc premium nên không hiển thị số liệu theo bậc.",
-      "tableNote": "Đang hiển thị giá ở các bậc đã chọn.",
-      "dotsNote": "Các chấm là chi phí kỳ vọng khi ☆15–19 và ☆20+ cùng ở từng bậc premium.",
-      "tooltipTitle": "Chi phí kỳ vọng ở từng bậc"
+      "tableNote": "Đang hiển thị giá ở các bậc đã chọn."
+    },
+    "levels": {
+      "lineLabel": "Hiện tại {{value}}",
+      "legendCurrent": "Đường xanh: hiện tại {{value}}",
+      "legendCurrentStep": "Đường xanh: hiện tại {{value}} ({{step}})",
+      "legendTiers": "Đường chấm: {{tiers}}",
+      "note": "Đường biểu diễn chi phí kỳ vọng theo quy tắc trước đợt đại tu 2026-12-10, trong số ngày đã chọn ngay trước đó. Trung bình, cao nhất, thấp nhất và vị trí hiện tại cũng được tính trong khoảng này. Đường ngang xanh là chi phí kỳ vọng theo giá hôm nay; các đường chấm là chi phí kỳ vọng khi ☆15–19 và ☆20+ cùng ở từng bậc premium."
     },
     "chart": {
       "legendExpected": "Kỳ vọng",
@@ -721,6 +726,7 @@
       "provisionalLegend": "Đoạn nét đứt là giá trị tạm thời của nến 4 giờ hiện tại, khoảng này chưa kết thúc.",
       "revampLegend": "Đường dọc đánh dấu đợt đại tu cường hóa ngày 2026-12-10. Giá trị trước đường dùng quy tắc lúc đó; giá trị từ đường trở đi dùng quy tắc hiện tại.",
       "loadError": "Không thể tải lịch sử giá. Vui lòng tải lại sau.",
+      "noPreRevamp": "Trang bị và khoảng sao này không có lịch sử trước đợt đại tu 2026-12-10. Xem các thẻ phía trên để biết chi phí kỳ vọng theo giá hôm nay.",
       "empty": "Không có dữ liệu để hiển thị"
     },
     "formingBands": {

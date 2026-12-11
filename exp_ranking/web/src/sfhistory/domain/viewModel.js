@@ -16,8 +16,35 @@ import { buildExpectedSeries, computeCurrentExpected, computeStats, currentPerce
 import { fillLeadingPriceGaps } from "./priceGapFill.js";
 import { requiredPriceStars } from "../starforce.js";
 import { REVAMP_AT } from "../starforceRevamp.js";
-import { buildPremiumTiers } from "./premium.js";
-import { selectUpdatePoints } from "./updateRows.js";
+import { buildPremiumTiers, detectPremiumSteps, PREMIUM_MULTIPLIERS, UPPER_BAND_START } from "./premium.js";
+
+const REVAMP_AT_MS = Date.parse(REVAMP_AT);
+const stepLabel = (step) => `+${Math.round((PREMIUM_MULTIPLIERS[step] - 1) * 100)}%`;
+
+/**
+ * IMPL_PLAN_SH74 §2-2: the horizontal lines drawn over the SF chart.
+ * `current` = today's expected cost (the current-value card's number);
+ * `tiers` = the premium steps whose line is drawn (`buildPremiumTiers`'s
+ * `drawn`, lowest first) -- empty when the steps cannot be determined or the
+ * range does not use premium steps. `currentStepLabel` is set only when the
+ * current price sits on one step for every band the range uses.
+ * Returns `null` when there is no current value.
+ */
+function buildLevels(latestPrices, range, currentExpected) {
+  if (currentExpected == null) return null;
+  const tiers = buildPremiumTiers(latestPrices, range.startStar, range.targetStar);
+  let currentStepLabel = null;
+  if (tiers) {
+    const steps = detectPremiumSteps(latestPrices);
+    const needsUpper = range.targetStar > UPPER_BAND_START && steps.hasUpper;
+    if (!needsUpper || steps.upper === steps.lower) currentStepLabel = stepLabel(steps.lower);
+  }
+  return {
+    current: currentExpected,
+    currentStepLabel,
+    tiers: tiers ? tiers.values.map((value, step) => ({ label: stepLabel(step), value })).filter((_, step) => tiers.drawn[step]) : [],
+  };
+}
 
 /**
  * `range` is only "ready" to feed into a starforce.js-backed function once
@@ -75,28 +102,17 @@ export function buildScreenModel({ range, period, pricesState, latestState }) {
     ? allFilledBands.filter((band) => requiredPriceStars(range.startStar, range.targetStar).includes(band.upgrade))
     : [];
 
-  // IMPL_PLAN_SH72 §2/§4: the chart draws one row per price update after the
-  // revamp (`selectUpdatePoints`), so the period statistics, the average line
-  // and the "current position" are computed from those same drawn rows.
-  // `periodSeries` (every 4h point) is kept as is for the weekday heatmap.
-  // Premium-step dots (§3) are attached to the update rows only:
-  // `tier_<k>` = the dot value (null when no dot is drawn), `premiumValues` =
-  // all 5 values for the tooltip.
-  const chartSeries = rangeReady && pricesReady
-    ? (() => {
-      const points = selectUpdatePoints(sliceByPeriod(filledPoints, period), range.startStar, range.targetStar);
-      return buildExpectedSeries(points, range.startStar, range.targetStar, { revampAt: REVAMP_AT }).map((row, i) => {
-        if (points[i].updateRow !== true) return row;
-        const tiers = buildPremiumTiers(points[i].prices, range.startStar, range.targetStar);
-        const out = { ...row, updateRow: true, premiumValues: tiers ? tiers.values : null };
-        for (let k = 0; k < 5; k += 1) out[`tier_${k}`] = tiers && tiers.drawn[k] ? tiers.values[k] : null;
-        return out;
-      });
-    })()
-    : [];
-  const premiumDotsVisible = chartSeries.some((row) => row.tier_0 != null || row.tier_1 != null || row.tier_2 != null || row.tier_3 != null || row.tier_4 != null);
+  // IMPL_PLAN_SH74 §2-1: the chart line is the PRE-revamp rows only (old rules;
+  // the price after the revamp changes once per update, so it is shown as
+  // horizontal lines instead). The period is the last N days of those rows, and
+  // the statistics, the average line and the "current position" come from the
+  // same rows. `periodSeries` (every 4h point of the last N days) is kept for
+  // the weekday heatmap.
+  const chartSeries = sliceByPeriod(fullSeries.filter((row) => Date.parse(row.date) < REVAMP_AT_MS), period);
+  const hasPreRevampHistory = chartSeries.some((row) => row.expected != null);
   const chartStats = computeStats(chartSeries);
   const chartPercentile = currentPercentile(chartSeries, currentExpected);
+  const levels = rangeReady && latestState?.status === "ready" ? buildLevels(latestState.prices, range, currentExpected) : null;
 
-  return { fullSeries, periodSeries, chartSeries, stats: chartStats, currentExpected, percentile: chartPercentile, filledBands, premiumDotsVisible };
+  return { fullSeries, periodSeries, chartSeries, stats: chartStats, currentExpected, percentile: chartPercentile, filledBands, levels, hasPreRevampHistory };
 }

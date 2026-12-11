@@ -78,16 +78,23 @@ export function extraTooltipPoint(row, extraTooltips) {
 }
 
 /**
- * IMPL_PLAN_SH72 §2-1: an update row (`updateRow`, set by viewModel.js) is
- * shown at its own `date` -- the time of the price update -- not at the end of
- * a 4h bucket. Rows without the flag (every other caller) are returned as the
- * same objects.
+ * IMPL_PLAN_SH74 §2-2: horizontal reference lines drawn over the chart.
+ * `levels` = `{ current, currentStepLabel, tiers: [{ label, value }] }`
+ * (built by viewModel.js; `tiers` holds only the steps that are drawn, lowest
+ * first). Returns the lines in draw order (tiers first, the current price on
+ * top). A missing / non-finite value is skipped. Pure; no JSX.
  */
-export function withUpdateRowDisplay(rows) {
-  return rows.map((row) => (row.updateRow === true ? { ...row, displayDate: row.date } : row));
+export function buildLevelLines(levels) {
+  if (!levels) return [];
+  const finite = (value) => typeof value === "number" && Number.isFinite(value);
+  const lines = (Array.isArray(levels.tiers) ? levels.tiers : [])
+    .filter((tier) => finite(tier?.value))
+    .map((tier, index) => ({ key: `tier_${index}`, kind: "tier", y: tier.value, label: tier.label }));
+  if (finite(levels.current)) lines.push({ key: "current", kind: "current", y: levels.current, label: null });
+  return lines;
 }
 
-function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket", extraTooltips = [], premiumTiers }) {
+function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket", extraTooltips = [] }) {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
@@ -142,8 +149,7 @@ function ChartTooltipContent({ active, payload, average, t, language, pointKind 
   const dateOptions = { locale: language };
   // IMPL_PLAN_SH51 §1-1: an "instant" point is one real timestamp -- shown
   // as-is, with no 4h bucket range (the default "bucket" path is unchanged).
-  // IMPL_PLAN_SH72 §2-1: an update row is one real timestamp too.
-  const isInstant = pointKind === "instant" || point.updateRow === true;
+  const isInstant = pointKind === "instant";
   const timeLabel = formatTooltipDate(isInstant ? point.date : bucketDisplayDate(point), dateOptions);
   // IMPL_PLAN_SH29 §1: same instant as `timeLabel` above, read on the
   // viewer's own local clock instead -- rendered directly under it (smaller,
@@ -187,20 +193,6 @@ function ChartTooltipContent({ active, payload, average, t, language, pointKind 
       {diffFromAverage != null ? (
         <div className={`mt-1 tabular-nums ${diffFromAverage >= 0 ? "sfh-delta-up" : "sfh-delta-down"}`}>
           {t("sfhistory.chart.tooltipDeltaFromAverage", { delta: formatSignedCompactNeso(diffFromAverage) })}
-        </div>
-      ) : null}
-      {premiumTiers && Array.isArray(point.premiumValues) ? (
-        <div className="mt-1.5 border-t border-slate-700 pt-1.5 text-xs">
-          <div className="text-slate-400">{t("sfhistory.premium.tooltipTitle")}</div>
-          {premiumTiers.map(({ color, label }, k) => (
-            point.premiumValues[k] != null ? (
-              <div key={k} className="flex items-center gap-1.5 tabular-nums">
-                <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-                <span className="text-slate-300">{label}</span>
-                <span className="ml-auto pl-3 text-slate-200">{formatExactNeso(point.premiumValues[k])}</span>
-              </div>
-            ) : null
-          ))}
         </div>
       ) : null}
       {bucketRange != null ? (
@@ -319,9 +311,9 @@ export function shouldShowRevampLegend(revampRow, revampLegend = true) {
   return Boolean(revampRow) && revampLegend !== false;
 }
 
-export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true, premiumTiers }) {
+export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true, levels }) {
   const { t, language } = useTranslation();
-  const mainData = withUpdateRowDisplay(withChartColumns(withDeltas(series), { pointKind }));
+  const mainData = withChartColumns(withDeltas(series), { pointKind });
   const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth, tooltipLabel }) => ({
     key,
     color,
@@ -333,6 +325,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
     .filter((entry) => entry.tooltipLabel != null)
     .map(({ key, tooltipLabel, color }) => ({ key, label: tooltipLabel, color }));
   const data = mergeExtraSeriesColumns(mainData, extraRowsList);
+  const levelLines = buildLevelLines(levels);
 
   if (!data.length) {
     return <div className="flex h-64 items-center justify-center text-sm text-slate-500">{t("sfhistory.chart.empty")}</div>;
@@ -396,7 +389,27 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
             {average != null ? (
               <ReferenceLine y={average} stroke="#fbbf24" strokeDasharray="4 4" strokeOpacity={0.7} />
             ) : null}
-            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} premiumTiers={premiumTiers} />} />
+            {/* IMPL_PLAN_SH74 §2-2: grey dotted line per drawn premium step, blue
+                solid line for the current price (value written inside the right
+                edge). `extendDomain` widens the Y axis so every line is visible;
+                `yAxisId={0}` must be explicit: recharts 2.15 reads it from the
+                element's own props (defaultProps are not applied under React
+                19) and without it the domain is silently not extended.
+                Drawn only when the caller passes `levels` (SF tab). */}
+            {levelLines.map((line) => (line.kind === "tier" ? (
+              <ReferenceLine key={line.key} y={line.y} yAxisId={0} stroke="#64748b" strokeWidth={1} strokeDasharray="2 3" ifOverflow="extendDomain" />
+            ) : (
+              <ReferenceLine
+                key={line.key}
+                y={line.y}
+                yAxisId={0}
+                stroke="#3b82f6"
+                strokeWidth={2}
+                ifOverflow="extendDomain"
+                label={{ value: t("sfhistory.levels.lineLabel", { value: formatCompactNeso(line.y) }), position: "insideTopRight", fill: "#60a5fa", fontSize: 11 }}
+              />
+            )))}
+            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} />} />
             <Line
               type="monotone"
               dataKey="confirmed"
@@ -434,22 +447,6 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
                 caller, not this shared one (plan (j): keeps this file's own
                 JSX output, for a call with no `extraSeries`, identical to
                 before this plan). */}
-            {/* IMPL_PLAN_SH72 §3: one dot-only series per premium step, drawn
-                only when the caller passes `premiumTiers`. */}
-            {premiumTiers
-              ? premiumTiers.map(({ color }, k) => (
-                <Line
-                  key={`tier_${k}`}
-                  dataKey={`tier_${k}`}
-                  stroke="none"
-                  dot={{ r: 4, fill: color, stroke: "#0f172a", strokeWidth: 1 }}
-                  activeDot={{ r: 5, fill: color, stroke: "#0f172a", strokeWidth: 1 }}
-                  connectNulls={false}
-                  isAnimationActive={false}
-                  legendType="none"
-                />
-              ))
-              : null}
             {extraRowsList.map(({ key, color, strokeWidth }) => (
               <Line
                 key={`confirmed_${key}`}
@@ -490,6 +487,19 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
           actually drawn (plan (g)). This is a SEPARATE line from
           `provisionalLegend` below -- the existing dashed-line legend text
           is unchanged by this plan (plan (f)). */}
+      {levelLines.length ? (
+        <p className="mt-1 text-xs text-slate-400">
+          {levelLines.some((line) => line.kind === "current")
+            ? t(levels.currentStepLabel ? "sfhistory.levels.legendCurrentStep" : "sfhistory.levels.legendCurrent", { value: formatCompactNeso(levels.current), step: levels.currentStepLabel })
+            : null}
+          {levelLines.some((line) => line.kind === "current") && levelLines.some((line) => line.kind === "tier") ? " / " : null}
+          {levelLines.some((line) => line.kind === "tier")
+            ? t("sfhistory.levels.legendTiers", {
+              tiers: levelLines.filter((line) => line.kind === "tier").map((line) => `${line.label} ${formatCompactNeso(line.y)}`).join(" · "),
+            })
+            : null}
+        </p>
+      ) : null}
       {bandRange ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.filledBandLegend")}</p> : null}
       {/* IMPL_PLAN_SH19 §1/§4: gated on `closed === false` (isOpenPoint), not
           `provisional` -- the legend text itself ("...current, still-open
