@@ -6,10 +6,16 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 on:
-  workflow_run:
-    workflows: ["MapleN Board Pages"]
-    types: [completed]
-    branches: [main, master]
+  # === 静音化中(DECISION_LOG LULU-240、2026-12-11)===
+  # 理由: GitHub 回線から Navigator API が HTTP 403 になり、毎回ジョブ上限の6時間で打ち切られる。
+  # `concurrency: maplen-board-pages` を共有するため、PC の公開 dispatch や web の push の公開を
+  # 最大6時間待たせていた(LULU-239)。
+  # 戻し方: 下の `workflow_run:` 4行の `#` を外すだけで元に戻る。
+  # 起動条件の変更はユーザー専権事項 — 復旧も必ずユーザーの指示を待つ。
+  # workflow_run:
+  #   workflows: ["MapleN Board Pages"]
+  #   types: [completed]
+  #   branches: [main, master]
   # === 静音化中(DECISION_LOG LULU-152、2026-11-23)===
   # この cron は Pages の workflow_run が発火しなかった日の保険だが、PC 定時実行(LULU-151)が
   # 主系になった環境では常に冗長で、かつ害がある: (a) `concurrency: maplen-board-pages` を
