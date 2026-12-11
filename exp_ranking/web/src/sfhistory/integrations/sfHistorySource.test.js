@@ -231,6 +231,14 @@ describe("normalizeLatestPayload", () => {
     expect(result.latestUpdatedAt).toBe("2026-08-04T18:20:00Z");
   });
 
+  it("passes nextUpdateAt through only when it is a string (IMPL_PLAN_SH69)", () => {
+    const withDate = { ...latestPayload, nextUpdateAt: "2026-12-24T00:00:00Z" };
+    expect(normalizeLatestPayload(withDate, 1003720).nextUpdateAt).toBe("2026-12-24T00:00:00Z");
+    expect(normalizeLatestPayload({ ...latestPayload, nextUpdateAt: 123 }, 1003720).nextUpdateAt).toBeNull();
+    expect(normalizeLatestPayload({ ...latestPayload, nextUpdateAt: null }, 1003720).nextUpdateAt).toBeNull();
+    expect(normalizeLatestPayload(latestPayload, 1003720).nextUpdateAt).toBeNull();
+  });
+
   it("is invalidFormat for a mismatched itemId", () => {
     expect(normalizeLatestPayload(latestPayload, 1).ok).toBe(false);
   });
@@ -327,6 +335,7 @@ describe("createSfHistorySource (design §10.2: simple requests only, no custom 
         latestUpdatedAt: null,
         cubes: null,
         cubeOrder: null,
+        nextUpdateAt: null,
       });
     });
   });

@@ -82,7 +82,7 @@ export default function SfHistoryRoot() {
   const [period, setPeriod] = useState(DEFAULT_PERIOD); // IMPL_PLAN_SH27 §1
 
   const [pricesState, setPricesState] = useState({ status: "idle", points: [], priceVersion: null, endDate: null, formingBands: [] });
-  const [latestState, setLatestState] = useState({ status: "idle", prices: null, latestUpdatedAt: null });
+  const [latestState, setLatestState] = useState({ status: "idle", prices: null, latestUpdatedAt: null, nextUpdateAt: null });
 
   // Load the equipment list once. Picks an initial item + a maxStar-valid
   // default range (design §7.1: never open on an invalid range).
@@ -183,10 +183,10 @@ export default function SfHistoryRoot() {
     sfHistorySource.loadLatest(selectedItemId).then((result) => {
       if (cancelled) return;
       if (!result.ok) {
-        setLatestState({ status: "error", prices: null, latestUpdatedAt: null });
+        setLatestState({ status: "error", prices: null, latestUpdatedAt: null, nextUpdateAt: null });
         return;
       }
-      setLatestState({ status: "ready", prices: result.prices, latestUpdatedAt: result.latestUpdatedAt });
+      setLatestState({ status: "ready", prices: result.prices, latestUpdatedAt: result.latestUpdatedAt, nextUpdateAt: result.nextUpdateAt });
     });
     return () => {
       cancelled = true;
@@ -368,6 +368,7 @@ export default function SfHistoryRoot() {
                 selected={premiumSelected}
                 targetStar={range.targetStar}
                 selectedExpected={premiumExpected}
+                nextUpdateAt={latestState.nextUpdateAt}
                 onChange={(next) => setPremiumPick({ key: premiumKey, lower: next.lower, upper: next.upper })}
               />
             ) : null}

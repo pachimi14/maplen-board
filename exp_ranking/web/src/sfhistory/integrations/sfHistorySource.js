@@ -191,7 +191,7 @@ function normalizeCubeOrder(rawCubeOrder) {
  */
 export function normalizeLatestPayload(payload, expectedItemId) {
   if (!payload || payload.itemId !== expectedItemId || !Array.isArray(payload.prices)) {
-    return { ok: false, code: "invalidFormat", prices: null, latestUpdatedAt: null, cubes: null, cubeOrder: null };
+    return { ok: false, code: "invalidFormat", prices: null, latestUpdatedAt: null, cubes: null, cubeOrder: null, nextUpdateAt: null };
   }
   return {
     ok: true,
@@ -200,6 +200,8 @@ export function normalizeLatestPayload(payload, expectedItemId) {
     latestUpdatedAt: typeof payload.latestUpdatedAt === "string" ? payload.latestUpdatedAt : null,
     cubes: normalizeCubesArray(payload.cubes),
     cubeOrder: normalizeCubeOrder(payload.cubeOrder),
+    // IMPL_PLAN_SH69: when the current price window ends; non-string -> null.
+    nextUpdateAt: typeof payload.nextUpdateAt === "string" ? payload.nextUpdateAt : null,
   };
 }
 
@@ -311,6 +313,7 @@ export function createSfHistorySource({
             latestUpdatedAt: null,
             cubes: null,
             cubeOrder: null,
+            nextUpdateAt: null,
           };
         }
         return normalizeLatestPayload(await response.json(), itemId);
@@ -322,6 +325,7 @@ export function createSfHistorySource({
           latestUpdatedAt: null,
           cubes: null,
           cubeOrder: null,
+          nextUpdateAt: null,
         };
       }
     },

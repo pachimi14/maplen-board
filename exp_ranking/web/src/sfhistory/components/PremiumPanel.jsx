@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "../../i18n/I18nContext.jsx";
-import { formatCompactNeso, formatExactNeso } from "../domain/format.js";
+import { formatCompactNeso, formatExactNeso, formatTimestamp } from "../domain/format.js";
 import { PREMIUM_MULTIPLIERS } from "../domain/premium.js";
 
 const STEP_LABELS = PREMIUM_MULTIPLIERS.map((m) => `+${Math.round((m - 1) * 100)}%`);
@@ -34,8 +34,8 @@ function TierRow({ label, currentStep, selectedStep, onPick, currentLabel }) {
  * value line); `targetStar` decides whether the upper row / its unknown
  * note is relevant.
  */
-export default function PremiumPanel({ steps, selected, targetStar, selectedExpected, onChange }) {
-  const { t } = useTranslation();
+export default function PremiumPanel({ steps, selected, targetStar, selectedExpected, nextUpdateAt, onChange }) {
+  const { t, language } = useTranslation();
 
   if (steps.lower == null) {
     return <p className="text-sm text-slate-400">{t("sfhistory.premium.unknown")}</p>;
@@ -69,6 +69,11 @@ export default function PremiumPanel({ steps, selected, targetStar, selectedExpe
           <span className="font-semibold tabular-nums" title={formatExactNeso(selectedExpected)}>
             {formatCompactNeso(selectedExpected)}
           </span>
+        </p>
+      ) : null}
+      {typeof nextUpdateAt === "string" && Date.parse(nextUpdateAt) > Date.now() ? (
+        <p className="text-sm text-slate-400">
+          {t("sfhistory.premium.nextUpdate", { date: formatTimestamp(nextUpdateAt, { locale: language }) })}
         </p>
       ) : null}
       <div className="space-y-0.5 text-xs text-slate-500">

@@ -700,6 +700,7 @@
       "tierUpper": "☆20+",
       "current": "Hiện tại",
       "selectedExpected": "Kỳ vọng ở các bậc đã chọn",
+      "nextUpdate": "Lần cập nhật giá tiếp theo: {{date}}",
       "derivedNote": "Các bậc được suy ra từ giá hiện tại (không phải hiển thị chính thức).",
       "announcedNote": "+25% và +30% dùng hệ số đã công bố (chưa thấy trong giá thực tế).",
       "unknown": "Không xác định được bậc premium nên không hiển thị số liệu theo bậc.",

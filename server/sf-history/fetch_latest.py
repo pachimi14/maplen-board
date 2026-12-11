@@ -187,6 +187,8 @@ def parse_latest_payload(item_id: int, payload: dict[str, Any]) -> dict[str, Any
         "prices": prices,
         "cubes": [None] * CUBE_COUNT,
         "cubeOrder": list(cube.CUBE_SUB_TYPES),
+        # IMPL_PLAN_SH69: the legacy upstream carries no `endDate`.
+        "nextUpdateAt": None,
     }
 
 
@@ -220,6 +222,7 @@ def parse_openapi_payload(item_id: int, payload: dict[str, Any]) -> dict[str, An
 
     prices: list[float | None] = [None] * UPGRADE_COUNT
     latest_updated_at: str | None = None
+    next_update_at: str | None = None
     for upgrade, entry in numbered_entries:
         if not (0 <= upgrade < UPGRADE_COUNT):
             continue
@@ -236,6 +239,11 @@ def parse_openapi_payload(item_id: int, payload: dict[str, Any]) -> dict[str, An
         start_date = current.get("startDate")
         if latest_updated_at is None and isinstance(start_date, str) and start_date:
             latest_updated_at = start_date
+        # IMPL_PLAN_SH69: same pick rule as `latestUpdatedAt` (lowest star with
+        # a readable `endDate`) -- when the current price window closes.
+        end_date = current.get("endDate")
+        if next_update_at is None and isinstance(end_date, str) and end_date:
+            next_update_at = end_date
 
     # IMPL_PLAN_SH40 §3 (J3): `cubes` reads the SAME response's
     # `data.currentPrices.potential` -- no additional upstream request. Added
@@ -248,6 +256,7 @@ def parse_openapi_payload(item_id: int, payload: dict[str, Any]) -> dict[str, An
         "prices": prices,
         "cubes": parse_potential_cubes(payload),
         "cubeOrder": list(cube.CUBE_SUB_TYPES),
+        "nextUpdateAt": next_update_at,
     }
 
 

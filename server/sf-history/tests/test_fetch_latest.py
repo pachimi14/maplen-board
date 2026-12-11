@@ -101,6 +101,33 @@ def test_parse_openapi_payload_converts_price_and_takes_lowest_star_start_date()
     assert result["latestUpdatedAt"] == "2026-08-05T11:53:00Z"
 
 
+def test_parse_openapi_payload_next_update_at_is_the_lowest_star_end_date() -> None:
+    # IMPL_PLAN_SH69
+    payload = _openapi_payload({0: 1.0, 1: 2.0})
+    payload["data"]["currentPrices"]["starforce"]["0"]["currentPrice"]["endDate"] = "2026-12-24T00:00:00Z"
+    assert fetch_latest.parse_openapi_payload(1, payload)["nextUpdateAt"] == "2026-12-24T00:00:00Z"
+
+
+def test_parse_openapi_payload_next_update_at_falls_back_to_next_star() -> None:
+    payload = _openapi_payload({0: 1.0, 1: 2.0})
+    star = payload["data"]["currentPrices"]["starforce"]
+    del star["0"]["currentPrice"]["endDate"]
+    star["1"]["currentPrice"]["endDate"] = "2026-12-24T00:00:00Z"
+    assert fetch_latest.parse_openapi_payload(1, payload)["nextUpdateAt"] == "2026-12-24T00:00:00Z"
+
+
+def test_parse_openapi_payload_next_update_at_is_none_without_any_end_date() -> None:
+    payload = _openapi_payload({0: 1.0, 1: 2.0})
+    for entry in payload["data"]["currentPrices"]["starforce"].values():
+        del entry["currentPrice"]["endDate"]
+    assert fetch_latest.parse_openapi_payload(1, payload)["nextUpdateAt"] is None
+
+
+def test_parse_latest_payload_next_update_at_is_none() -> None:
+    result = fetch_latest.parse_latest_payload(1, _star_force_payload({0: 100.0}))
+    assert result["nextUpdateAt"] is None
+
+
 def test_parse_openapi_payload_ignores_out_of_range_and_non_numeric_star_keys() -> None:
     """(6) "星キーは文字列で来ます。25件前提のハードコードをしない" -- keys
     22/23/24 (>= UPGRADE_COUNT) and a non-numeric key are all ignored, never

@@ -700,6 +700,7 @@
       "tierUpper": "☆20+",
       "current": "Current",
       "selectedExpected": "Expected cost at the selected steps",
+      "nextUpdate": "Next price update: {{date}}",
       "derivedNote": "Steps are derived from current prices (not an official display).",
       "announcedNote": "+25% and +30% use the announced multipliers (not yet seen in actual prices).",
       "unknown": "The premium step could not be determined, so per-step figures are not shown.",

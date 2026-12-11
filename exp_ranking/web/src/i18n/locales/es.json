@@ -700,6 +700,7 @@
       "tierUpper": "☆20+",
       "current": "Actual",
       "selectedExpected": "Coste esperado con los niveles elegidos",
+      "nextUpdate": "Próxima actualización de precios: {{date}}",
       "derivedNote": "Los niveles se deducen de los precios actuales (no es un dato oficial).",
       "announcedNote": "+25% y +30% usan los multiplicadores anunciados (aún no vistos en precios reales).",
       "unknown": "No se pudo determinar el nivel premium, por lo que no se muestran las cifras por nivel.",
