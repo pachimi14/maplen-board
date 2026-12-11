@@ -1,3 +1,5 @@
+// IMPL_PLAN_SH73: post-revamp points whose required prices are not all numbers
+// (fetch gaps) are dropped, and never become the comparison base.
 // IMPL_PLAN_SH72 §2: after the 2026-12-10 revamp the price only changes at an
 // update (every 2 weeks), but the server still returns a point every 4 hours.
 // The SF chart draws one row per price update instead. This is a pure thinning
@@ -17,6 +19,10 @@ function samePrices(a, b, required) {
   return required.every((star) => (a?.[star] ?? null) === (b?.[star] ?? null));
 }
 
+function isComplete(prices, required) {
+  return required.every((star) => typeof prices?.[star] === "number" && Number.isFinite(prices[star]));
+}
+
 /**
  * @param {Array<{date:string, prices:(number|null)[]}>} points ascending by date
  * @returns {Array} the points to draw (same length or shorter)
@@ -30,6 +36,9 @@ export function selectUpdatePoints(points, startStar, targetStar) {
       out.push(point);
       continue;
     }
+    // IMPL_PLAN_SH73: a point missing any required price is a fetch gap, not
+    // a price update: drop it and keep comparing against the last complete row.
+    if (!isComplete(point?.prices, required)) continue;
     if (last != null && samePrices(last.prices, point?.prices, required)) continue;
     const { asOf: _asOf, ...rest } = point;
     last = { ...rest, closed: true, updateRow: true };
