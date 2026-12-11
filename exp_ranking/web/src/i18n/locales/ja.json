@@ -689,6 +689,11 @@
       "percentileHighest": "この期間で最も高い",
       "noConfirmedData": "この期間に確定データがありません"
     },
+    "priceTable": {
+      "title": "1段ごとの強化費",
+      "star": "星",
+      "price": "価格 (NESO)"
+    },
     "chart": {
       "legendExpected": "期待値",
       "legendAverage": "期間平均",

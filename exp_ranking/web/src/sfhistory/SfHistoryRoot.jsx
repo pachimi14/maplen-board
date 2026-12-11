@@ -6,7 +6,7 @@ import { setDashboardThemeColor, setDashboardThemeDepth } from "../taskManager/d
 import { sfHistorySource } from "./integrations/sfHistorySource.js";
 import { DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, selectInitialItem } from "./domain/series.js";
 import { buildScreenModel, isRangeReady } from "./domain/viewModel.js";
-import { formatBandRange, formatFormingBandRanges, formatTooltipDate, groupFilledBands } from "./domain/format.js";
+import { formatBandRange, formatFormingBandRanges, formatTimestamp, formatTooltipDate, groupFilledBands } from "./domain/format.js";
 import { guessPrefetchItemId, resolveCarriedSelection } from "./domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "./selectionStore.js";
 import SfHistoryTabs from "./SfHistoryTabs.jsx";
@@ -17,6 +17,7 @@ import PeriodTabs from "./components/PeriodTabs.jsx";
 import SfHistoryChart from "./components/SfHistoryChart.jsx";
 import { REVAMP_AT } from "./starforceRevamp.js";
 import SummaryCards from "./components/SummaryCards.jsx";
+import StepPriceTable from "./components/StepPriceTable.jsx";
 import "./sfhistory.css";
 
 /**
@@ -335,6 +336,30 @@ export default function SfHistoryRoot() {
                 // (used by `filledBandNotes` two lines above) and was
                 // simply never threaded down to the chart before this.
                 <SfHistoryChart series={periodSeries} average={stats.average} filledBands={filledBands} revampAt={REVAMP_AT} />
+              )}
+            </div>
+
+            {/* IMPL_PLAN_SH63 D5: per-star price table below the chart. Reads the
+                same `latestState` the current-value card uses (no extra request);
+                while it is not ready the existing loading / unavailable strings
+                stand in. */}
+            <div className="sfh-summary-card">
+              <h2 className="text-sm font-semibold text-slate-200">{t("sfhistory.priceTable.title")}</h2>
+              {latestState.status === "ready" ? (
+                <>
+                  {typeof latestState.latestUpdatedAt === "string" ? (
+                    <p className="mt-0.5 mb-2 text-xs text-slate-500">
+                      {t("sfhistory.summary.currentAsOf", {
+                        timestamp: formatTimestamp(latestState.latestUpdatedAt, { locale: language }),
+                      })}
+                    </p>
+                  ) : null}
+                  <StepPriceTable prices={latestState.prices} maxStar={selectedItem.maxStar} />
+                </>
+              ) : latestState.status === "error" ? (
+                <p className="py-4 text-center text-sm text-amber-400">{t("sfhistory.summary.currentUnavailable")}</p>
+              ) : (
+                <p className="py-4 text-center text-sm text-slate-500">{t("sfhistory.loading")}</p>
               )}
             </div>
 

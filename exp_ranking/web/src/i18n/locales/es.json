@@ -689,6 +689,11 @@
       "percentileHighest": "El más caro de este período",
       "noConfirmedData": "No hay datos confirmados en este período"
     },
+    "priceTable": {
+      "title": "Coste por estrella",
+      "star": "Estrella",
+      "price": "Precio (NESO)"
+    },
     "chart": {
       "legendExpected": "Esperado",
       "legendAverage": "Media del período",

@@ -689,6 +689,11 @@
       "percentileHighest": "此期間最高價",
       "noConfirmedData": "此期間沒有已確認的資料"
     },
+    "priceTable": {
+      "title": "每一星的強化費用",
+      "star": "星",
+      "price": "價格 (NESO)"
+    },
     "chart": {
       "legendExpected": "期望值",
       "legendAverage": "期間平均",
