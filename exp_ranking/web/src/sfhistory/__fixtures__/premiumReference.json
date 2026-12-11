@@ -1,0 +1,321 @@
+{
+  "equipment": {
+    "1012757": {
+      "name": "Twilight Mark",
+      "prices": [
+        27000,
+        56800,
+        89400,
+        125200,
+        164300,
+        207000,
+        253500,
+        304200,
+        359400,
+        419300,
+        551500,
+        689300,
+        861700,
+        1077100,
+        1346400,
+        3250705,
+        3413200,
+        3583860,
+        3763030,
+        3951285,
+        4148740,
+        4356200
+      ],
+      "detected": {
+        "lower": 2,
+        "upper": 2,
+        "hasUpper": true
+      }
+    },
+    "1073035": {
+      "name": "AbsoLab Pirate Shoes",
+      "prices": [
+        34800,
+        73200,
+        115200,
+        161300,
+        211700,
+        266800,
+        326800,
+        392200,
+        463200,
+        540400,
+        710800,
+        888500,
+        1110600,
+        1388300,
+        1735400,
+        3643400,
+        3825600,
+        4016800,
+        4217700,
+        4428600,
+        5347500,
+        5614875
+      ],
+      "detected": {
+        "lower": 0,
+        "upper": 2,
+        "hasUpper": true
+      }
+    },
+    "1382265": {
+      "name": "Arcane Umbra Staff",
+      "prices": [
+        146300,
+        307300,
+        483900,
+        677500,
+        889200,
+        1120400,
+        1372500,
+        1647000,
+        1945600,
+        2269800,
+        2985400,
+        3731800,
+        4664700,
+        5830900,
+        7288600,
+        15302300,
+        16067400,
+        16870800,
+        17714300,
+        18600000,
+        19530000,
+        20506500
+      ],
+      "detected": {
+        "lower": 0,
+        "upper": 0,
+        "hasUpper": true
+      }
+    },
+    "1022232": {
+      "name": "Black Bean Mark",
+      "prices": [
+        19500,
+        40900,
+        64500,
+        90300,
+        118500,
+        149300,
+        182800,
+        219400,
+        259200,
+        302400,
+        397700,
+        497200,
+        621400,
+        776800,
+        971000,
+        2344390,
+        2461575,
+        2584625,
+        2713885,
+        2849585
+      ],
+      "detected": {
+        "lower": 2,
+        "upper": null,
+        "hasUpper": false
+      }
+    }
+  },
+  "expected": [
+    {
+      "itemId": 1012757,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 2,
+        "upper": 2
+      },
+      "isCurrent": true,
+      "expected": 769628895.0010487,
+      "step15": 3250705,
+      "step20": 4148740
+    },
+    {
+      "itemId": 1012757,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 0,
+        "upper": 0
+      },
+      "isCurrent": false,
+      "expected": 687364109.1799217,
+      "step15": 2826700,
+      "step20": 3607600
+    },
+    {
+      "itemId": 1012757,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 4,
+        "upper": 4
+      },
+      "isCurrent": false,
+      "expected": 851893680.8221756,
+      "step15": 3674710,
+      "step20": 4689880
+    },
+    {
+      "itemId": 1012757,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 0,
+        "upper": 2
+      },
+      "isCurrent": false,
+      "expected": 696484293.7301863,
+      "step15": 2826700,
+      "step20": 4148740
+    },
+    {
+      "itemId": 1012757,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 3,
+        "upper": 1
+      },
+      "isCurrent": false,
+      "expected": 815351900.9982021,
+      "step15": 3533375,
+      "step20": 3968360
+    },
+    {
+      "itemId": 1073035,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 0,
+        "upper": 2
+      },
+      "isCurrent": true,
+      "expected": 897719470.1659545,
+      "step15": 3643400,
+      "step20": 5347500
+    },
+    {
+      "itemId": 1073035,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 0,
+        "upper": 0
+      },
+      "isCurrent": false,
+      "expected": 885964073.3405577,
+      "step15": 3643400,
+      "step20": 4650000
+    },
+    {
+      "itemId": 1073035,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 1,
+        "upper": 3
+      },
+      "isCurrent": false,
+      "expected": 968408754.071644,
+      "step15": 4007740,
+      "step20": 5812500
+    },
+    {
+      "itemId": 1382265,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 0,
+        "upper": 0
+      },
+      "isCurrent": true,
+      "expected": 3721054915.6582727,
+      "step15": 15302300,
+      "step20": 19530000
+    },
+    {
+      "itemId": 1382265,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 4,
+        "upper": 4
+      },
+      "isCurrent": false,
+      "expected": 4611740032.43496,
+      "step15": 19892990,
+      "step20": 25389000
+    },
+    {
+      "itemId": 1382265,
+      "startStar": 0,
+      "targetStar": 22,
+      "selected": {
+        "lower": 2,
+        "upper": 0
+      },
+      "isCurrent": false,
+      "expected": 4117024807.37995,
+      "step15": 17597645,
+      "step20": 19530000
+    },
+    {
+      "itemId": 1022232,
+      "startStar": 0,
+      "targetStar": 20,
+      "selected": {
+        "lower": 2,
+        "upper": null
+      },
+      "isCurrent": true,
+      "expected": 217593118.17634076,
+      "step15": 2344390,
+      "step20": null
+    },
+    {
+      "itemId": 1022232,
+      "startStar": 0,
+      "targetStar": 20,
+      "selected": {
+        "lower": 0,
+        "upper": null
+      },
+      "isCurrent": false,
+      "expected": 194970517.42404777,
+      "step15": 2038600,
+      "step20": null
+    },
+    {
+      "itemId": 1022232,
+      "startStar": 0,
+      "targetStar": 20,
+      "selected": {
+        "lower": 4,
+        "upper": null
+      },
+      "isCurrent": false,
+      "expected": 240215718.92863375,
+      "step15": 2650180,
+      "step20": null
+    }
+  ],
+  "baseSeries": {
+    "itemId": 1012757,
+    "date": "2026-12-10T04:00:00Z",
+    "before": "2026-12-09T20:00:00Z",
+    "to17": 61725540.047847986,
+    "to22": 687364109.1799217
+  }
+}

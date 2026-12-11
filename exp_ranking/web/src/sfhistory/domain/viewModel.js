@@ -16,6 +16,7 @@ import { buildExpectedSeries, computeCurrentExpected, computeStats, currentPerce
 import { fillLeadingPriceGaps } from "./priceGapFill.js";
 import { requiredPriceStars } from "../starforce.js";
 import { REVAMP_AT } from "../starforceRevamp.js";
+import { baseLineDiffers, buildBasePriceSeries } from "./premium.js";
 
 /**
  * `range` is only "ready" to feed into a starforce.js-backed function once
@@ -76,5 +77,13 @@ export function buildScreenModel({ range, period, pricesState, latestState }) {
     ? allFilledBands.filter((band) => requiredPriceStars(range.startStar, range.targetStar).includes(band.upgrade))
     : [];
 
-  return { fullSeries, periodSeries, stats, currentExpected, percentile, filledBands };
+  // IMPL_PLAN_SH67 §3-3/§4-3: the base-price (premium +0%) line over the same
+  // period slice. `baseSeries` is `null` when the range does not use premium
+  // steps; `baseLineVisible` is false when it would only retrace the main
+  // line (e.g. a step-0 item), in which case the chart must not draw it.
+  const baseFull = rangeReady && pricesReady ? buildBasePriceSeries(filledPoints, range.startStar, range.targetStar) : null;
+  const baseSeries = baseFull ? sliceByPeriod(baseFull, period) : null;
+  const baseLineVisible = baseSeries != null && baseLineDiffers(periodSeries, baseSeries);
+
+  return { fullSeries, periodSeries, stats, currentExpected, percentile, filledBands, baseSeries, baseLineVisible };
 }

@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { buildScreenModel, isRangeReady } from "./viewModel.js";
 import { buildExpectedSeries, defaultPresetForMaxStar } from "./series.js";
 import { expectedStarforceCostRevamp } from "../starforceRevamp.js";
+import reference from "../__fixtures__/premiumReference.json";
 
 const READY_PRICES_POINTS = [{ date: "2026-01-01T00:00:00Z", prices: Array.from({ length: 22 }, (_, i) => 1000 + i * 10) }];
 const READY_LATEST_PRICES = Array.from({ length: 22 }, (_, i) => 1000 + i * 10);
@@ -284,5 +285,37 @@ describe("buildScreenModel revamp switch (IMPL_PLAN_SH62)", () => {
       expectedStarforceCostRevamp({ startStar: 0, targetStar: 22, sfPrices: prices }),
     );
     expect(model.currentExpected).toBe(model.fullSeries[1].expected);
+  });
+});
+
+describe("buildScreenModel base-price line (IMPL_PLAN_SH67)", () => {
+  const twilight = reference.equipment["1012757"].prices;
+  const staff = reference.equipment["1382265"].prices;
+  const build = (prices, range = { startStar: 0, targetStar: 22 }) =>
+    buildScreenModel({
+      range,
+      period: "150D",
+      pricesState: { status: "ready", points: [{ date: "2026-12-10T04:00:00Z", prices }] },
+      latestState: { status: "ready", prices },
+    });
+
+  it("a premium item gets a visible base-price line below the main line", () => {
+    const model = build(twilight);
+    expect(model.baseLineVisible).toBe(true);
+    expect(model.baseSeries[0].expected).toBeLessThan(model.periodSeries[0].expected);
+  });
+  it("a step-0 item: base values === main values and the line is not visible", () => {
+    const model = build(staff);
+    expect(model.baseSeries[0].expected).toBe(model.periodSeries[0].expected);
+    expect(model.baseLineVisible).toBe(false);
+  });
+  it("target <= 15 -> no base series", () => {
+    const model = build(twilight, { startStar: 0, targetStar: 15 });
+    expect(model.baseSeries).toBeNull();
+    expect(model.baseLineVisible).toBe(false);
+  });
+  it("prices not ready -> no base series", () => {
+    const model = buildScreenModel({ range: { startStar: 0, targetStar: 22 }, period: "30D", pricesState: { status: "loading" }, latestState: null });
+    expect(model.baseSeries).toBeNull();
   });
 });
