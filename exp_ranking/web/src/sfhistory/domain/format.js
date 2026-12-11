@@ -17,6 +17,10 @@ export function formatCompactNeso(value) {
   if (value == null || !Number.isFinite(value)) return "--";
   const sign = value < 0 ? "-" : "";
   const abs = Math.abs(value);
+  // IMPL_PLAN_SH71 §3-2: a ☆25 target is in the trillions.
+  if (abs >= 1e12) {
+    return `${sign}${(abs / 1e12).toFixed(2)}T`;
+  }
   if (abs >= 1e9) {
     return `${sign}${(abs / 1e9).toFixed(2)}B`;
   }

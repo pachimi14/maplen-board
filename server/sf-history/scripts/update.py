@@ -44,7 +44,7 @@ DEFAULT_ITEMS_PATH = Path(__file__).resolve().parent.parent / "data" / "sf_histo
 
 LOOKBACK_HOURS = 8
 MIN_UPGRADE = 0
-MAX_UPGRADE = 21  # inclusive -- itemUpgrade 22 is out of scope (plan §8 condition 6)
+MAX_UPGRADE = 24  # inclusive -- itemUpgrade 0..24 (SH-71; was 21)
 
 
 def load_items(items_path: Path) -> list[dict[str, Any]]:

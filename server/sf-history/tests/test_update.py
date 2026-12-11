@@ -20,10 +20,10 @@ def _write_items(tmp_path: Path, payload: dict[str, Any] = ITEMS_1) -> Path:
     return path
 
 
-def test_iter_combinations_covers_0_to_21_only() -> None:
+def test_iter_combinations_covers_0_to_24_only() -> None:
     combos = update.iter_combinations(ITEMS_1["items"])
-    assert len(combos) == 22
-    assert sorted(u for (_id, u) in combos) == list(range(22))
+    assert len(combos) == 25
+    assert sorted(u for (_id, u) in combos) == list(range(25))
 
 
 def test_update_fetches_all_combos_and_upserts_and_reaggregates(
@@ -59,11 +59,11 @@ def test_update_fetches_all_combos_and_upserts_and_reaggregates(
 
     result = update.run_update(db_path=db_path, items_path=items_path, now=now)
 
-    assert result["combos"] == 22
-    assert result["fetchedOk"] == 22
+    assert result["combos"] == 25
+    assert result["fetchedOk"] == 25
     assert result["fetchedError"] == 0
     assert result["stopReason"] is None
-    assert len(calls) == 22
+    assert len(calls) == 25
 
     conn = db.connect(db_path)
     rows = db.four_h_rows_for_item(conn, 1001)
@@ -128,7 +128,7 @@ def test_update_records_error_and_continues(tmp_path: Path, monkeypatch) -> None
     result = update.run_update(db_path=db_path, items_path=items_path, now=now)
 
     assert result["fetchedError"] == 1
-    assert result["fetchedOk"] == 21
+    assert result["fetchedOk"] == 24
     assert result["comboErrors"] == [{"itemId": 1001, "itemUpgrade": 0, "httpStatus": 500}]
 
 
@@ -222,12 +222,12 @@ def test_run_all_runs_sf_before_cube_and_cube_failure_never_blocks_sf_completion
     combined = update.run_all(db_path=db_path, items_path=items_path, now=now)
 
     # SF ran to completion (its own result is fully populated) BEFORE any cube call fired.
-    assert combined["sf"]["fetchedOk"] == 22
+    assert combined["sf"]["fetchedOk"] == 25
     assert combined["sf"]["stopReason"] is None
     assert combined["cube"] is None
     assert "boom" in combined["cubeError"]
-    assert call_order[:22] == ["sf"] * 22  # every SF call precedes the first cube call
-    assert call_order[22] == "cube"
+    assert call_order[:25] == ["sf"] * 25  # every SF call precedes the first cube call
+    assert call_order[25] == "cube"
 
     # And SF's writes are real / committed, not rolled back by the cube exception.
     conn = db.connect(db_path)
@@ -318,7 +318,7 @@ def _patch_real_fetcher_with_canned_200s(monkeypatch) -> None:
     monkeypatch.setattr(fetcher_mod.Fetcher, "_do_request", fake_do_request)
 
 
-def test_run_update_processes_all_748_combos_for_34_items_with_the_default_budget(
+def test_run_update_processes_all_850_combos_for_34_items_with_the_default_budget(
     tmp_path: Path, monkeypatch
 ) -> None:
     """(m): 34 items x 22 upgrades = 748 -- the production shape that
@@ -333,12 +333,12 @@ def test_run_update_processes_all_748_combos_for_34_items_with_the_default_budge
 
     result = update.run_update(db_path=db_path, items_path=items_path, now=now)  # max_requests omitted
 
-    assert result["combos"] == 34 * 22 == 748
-    assert result["fetchedOk"] == 748
+    assert result["combos"] == 34 * 25 == 850
+    assert result["fetchedOk"] == 850
     assert result["combosUnprocessed"] == 0
-    assert result["requestsMade"] == 748
+    assert result["requestsMade"] == 850
     assert result["stopReason"] is None
-    assert result["maxRequests"] == 748 + fetcher_mod.REQUEST_BUDGET_HEADROOM
+    assert result["maxRequests"] == 850 + fetcher_mod.REQUEST_BUDGET_HEADROOM
 
 
 def test_run_update_budget_auto_tracks_a_larger_equipment_list(tmp_path: Path, monkeypatch) -> None:
@@ -353,11 +353,11 @@ def test_run_update_budget_auto_tracks_a_larger_equipment_list(tmp_path: Path, m
 
     result = update.run_update(db_path=db_path, items_path=items_path, now=now)
 
-    assert result["combos"] == 40 * 22 == 880
-    assert result["fetchedOk"] == 880
-    assert result["requestsMade"] == 880
+    assert result["combos"] == 40 * 25 == 1000
+    assert result["fetchedOk"] == 1000
+    assert result["requestsMade"] == 1000
     assert result["stopReason"] is None
-    assert result["maxRequests"] == 880 + fetcher_mod.REQUEST_BUDGET_HEADROOM
+    assert result["maxRequests"] == 1000 + fetcher_mod.REQUEST_BUDGET_HEADROOM
 
 
 def test_run_cube_update_budget_auto_tracks_the_equipment_list(tmp_path: Path, monkeypatch) -> None:
@@ -416,7 +416,7 @@ def test_exit_code_is_nonzero_and_distinct_when_only_cube_budget_is_exceeded(
     combined = {"sf": sf_result, "cube": cube_result, "cubeError": None}
 
     assert sf_result["stopReason"] is None
-    assert sf_result["fetchedOk"] == 34 * 22  # SF fully completed
+    assert sf_result["fetchedOk"] == 34 * 25  # SF fully completed
     assert cube_result["stopReason"] is not None
     assert "RequestBudgetExceededError" in cube_result["stopReason"]
     assert update._exit_code(combined) == 3

@@ -99,7 +99,7 @@ MIN_TTL_SECONDS = 60.0  # guard floor (plan §3-2 "上限・下限のガード�
 MAX_TTL_SECONDS = 1200.0  # guard ceiling, ditto -- an env var can never push the TTL outside [60, 1200]s.
 
 REQUEST_TIMEOUT_SECONDS = 5.0
-UPGRADE_COUNT = 22  # itemUpgrade 0..21, matching `prices[]` (plan §8 condition 6)
+UPGRADE_COUNT = 25  # itemUpgrade 0..24, matching `prices[]` (SH-71; was 22)
 PRICE_DIVISOR = 1e18  # design P2 / SH1_API_PROBE.md M1: closePrice / endPrice = 1e18
 CUBE_COUNT = len(cube.CUBE_SUB_TYPES)  # IMPL_PLAN_SH40 §3, matching `cubes[]` below
 

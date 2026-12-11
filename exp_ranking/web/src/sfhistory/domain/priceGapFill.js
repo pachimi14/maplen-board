@@ -42,7 +42,11 @@
 // ever finds leading nulls to fill on a band that has since FINISHED
 // forming -- exactly the case SH-36's own fill no longer reaches (plan
 // §3's "SH-36 の性質... 両方が同時に効くこと").
+import { REVAMP_AT } from "../starforceRevamp.js";
+
 export const LOWER_BOUND_PRICE = 0.000001;
+
+const REVAMP_AT_MS = Date.parse(REVAMP_AT);
 
 /**
  * `points`: chronologically-ascending array of `{ date, prices: (number|
@@ -85,6 +89,16 @@ export function fillLeadingPriceGaps(points) {
     }
   });
 
+  // IMPL_PLAN_SH71 §3-1: a band whose first real point is at/after the
+  // revamp (itemUpgrade 22-24: the public history only starts 2026-12-10) was
+  // not "still forming" before that -- it simply did not exist. Filling it
+  // with 1e-6 would price old-rule ☆23+ at ~0, so it stays null.
+  const fillable = firstRealIndex.map((anchor) => {
+    if (anchor === -1) return false;
+    const time = Date.parse(points[anchor]?.date);
+    return !(Number.isFinite(time) && time >= REVAMP_AT_MS);
+  });
+
   // Pass 2: fill only a null strictly before that band's own
   // firstRealIndex. A band with firstRealIndex === -1 (never real anywhere
   // in `points`) is left entirely untouched -- there is no anchor to fill
@@ -97,7 +111,7 @@ export function fillLeadingPriceGaps(points) {
     let touchedThisPoint = null;
     const nextPrices = prices.map((price, upgrade) => {
       const anchor = firstRealIndex[upgrade];
-      if (price == null && anchor !== -1 && index < anchor) {
+      if (price == null && fillable[upgrade] && index < anchor) {
         anyFilled = true;
         filledUpgrades.add(upgrade);
         (touchedThisPoint ??= []).push(upgrade);

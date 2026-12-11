@@ -43,7 +43,7 @@ DEFAULT_ITEMS_PATH = APP_DIR / "data" / "sf_history_items.json"
 DEFAULT_ALLOWED_ORIGINS = ("https://lulumi-tools.com",)
 
 DISPLAY_WINDOW_DAYS = 150  # design §10: "4時間足・最大150日"
-UPGRADE_COUNT = 22  # itemUpgrade 0..21 (plan §8 condition 6)
+UPGRADE_COUNT = 25  # itemUpgrade 0..24 (SH-71; was 22)
 
 # IMPL_PLAN_SH40 §2: `/sf-history/cube-prices` -- same DISPLAY_WINDOW_DAYS
 # window as `/sf-history/prices` (plan §2: "期間の指定方法を SF と揃える" --
@@ -59,8 +59,8 @@ CUBE_INDEX: dict[str, int] = {sub_type: i for i, sub_type in enumerate(cube.CUBE
 # reads (plan §5(i): "上流を叩かない") -- `app.state.latest_cache` (the only
 # upstream-call path this service has) is never referenced by any of them.
 # `discovery.UPGRADE_COUNT` (25, itemUpgrade 0..24 -- plan §1's DISPLAY
-# range) is deliberately wider than `UPGRADE_COUNT` above (22, the existing
-# chart endpoints' range) -- do not conflate the two.
+# range) is the same width as `UPGRADE_COUNT` above since SH-71 (was 22, the
+# chart endpoints' range) -- still two separate constants, do not conflate.
 DEFAULT_DISCOVERY_RECENT_DAYS = 30  # plan §5(k), overridable per env below AND per-request ?days=
 
 
