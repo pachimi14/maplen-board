@@ -1,0 +1,238 @@
+{
+ "source": "IMPL_PLAN_SH71 section 4 (exact rational solve, sh72_ref.py solver; Shoes tail itemUpgrade 22-24 recovered by searching 100-multiple base steps so both plan reference values match to 1e-15)",
+ "prices": {
+  "Arcane Umbra Staff": [
+   146300,
+   307300,
+   483900,
+   677500,
+   889200,
+   1120400,
+   1372500,
+   1647000,
+   1945600,
+   2269800,
+   2985400,
+   3731800,
+   4664700,
+   5830900,
+   7288600,
+   15302300,
+   16067400,
+   16870800,
+   17714300,
+   18600000,
+   19530000,
+   20506500,
+   21531800,
+   22608400,
+   23738800
+  ],
+  "Twilight Mark": [
+   27000,
+   56800,
+   89400,
+   125200,
+   164300,
+   207000,
+   253500,
+   304200,
+   359400,
+   419300,
+   551500,
+   689300,
+   861700,
+   1077100,
+   1346400,
+   3250705,
+   3413200,
+   3583860,
+   3763030,
+   3951285,
+   4148740,
+   4356200,
+   4574010,
+   4802745,
+   5042865
+  ],
+  "AbsoLab Pirate Shoes": [
+   34800,
+   73200,
+   115200,
+   161300,
+   211700,
+   266800,
+   326800,
+   392200,
+   463200,
+   540400,
+   710800,
+   888500,
+   1110600,
+   1388300,
+   1735400,
+   3643400,
+   3825600,
+   4016800,
+   4217700,
+   4428600,
+   5347500,
+   5614875,
+   5895590,
+   6190450,
+   6499915
+  ]
+ },
+ "cases": [
+  {
+   "name": "Arcane Umbra Staff",
+   "start": 0,
+   "target": 25,
+   "current": [
+    0,
+    0
+   ],
+   "selected": [
+    0,
+    0
+   ],
+   "expected": 15802026416801.312,
+   "plan": "15802026416801.31"
+  },
+  {
+   "name": "Arcane Umbra Staff",
+   "start": 22,
+   "target": 25,
+   "current": [
+    0,
+    0
+   ],
+   "selected": [
+    0,
+    0
+   ],
+   "expected": 15798305361885.654,
+   "plan": "15798305361885.65"
+  },
+  {
+   "name": "Arcane Umbra Staff",
+   "start": 0,
+   "target": 22,
+   "current": [
+    0,
+    0
+   ],
+   "selected": [
+    0,
+    0
+   ],
+   "expected": 3721054915.6582727,
+   "plan": "3721054915.66"
+  },
+  {
+   "name": "Arcane Umbra Staff",
+   "start": 0,
+   "target": 25,
+   "current": [
+    0,
+    0
+   ],
+   "selected": [
+    4,
+    4
+   ],
+   "expected": 19626584636334.438,
+   "plan": "19626584636334.44"
+  },
+  {
+   "name": "Twilight Mark",
+   "start": 0,
+   "target": 25,
+   "current": [
+    2,
+    2
+   ],
+   "selected": [
+    2,
+    2
+   ],
+   "expected": 3272236556354.755,
+   "plan": "3272236556354.75"
+  },
+  {
+   "name": "Twilight Mark",
+   "start": 0,
+   "target": 25,
+   "current": [
+    2,
+    2
+   ],
+   "selected": [
+    0,
+    0
+   ],
+   "expected": 2918995615168.3247,
+   "plan": "2918995615168.32"
+  },
+  {
+   "name": "Twilight Mark",
+   "start": 0,
+   "target": 23,
+   "current": [
+    2,
+    2
+   ],
+   "selected": [
+    2,
+    2
+   ],
+   "expected": 5629774407.667351,
+   "plan": "5629774407.67"
+  },
+  {
+   "name": "Twilight Mark",
+   "start": 0,
+   "target": 22,
+   "current": [
+    2,
+    2
+   ],
+   "selected": [
+    2,
+    2
+   ],
+   "expected": 769628895.0010487,
+   "plan": "769628895.00"
+  },
+  {
+   "name": "AbsoLab Pirate Shoes",
+   "start": 0,
+   "target": 25,
+   "current": [
+    0,
+    2
+   ],
+   "selected": [
+    0,
+    2
+   ],
+   "expected": 3826839752782.8745,
+   "plan": "3826839752782.87"
+  },
+  {
+   "name": "AbsoLab Pirate Shoes",
+   "start": 0,
+   "target": 25,
+   "current": [
+    0,
+    2
+   ],
+   "selected": [
+    0,
+    0
+   ],
+   "expected": 3762381248141.756,
+   "plan": "3762381248141.76"
+  }
+ ]
+}
