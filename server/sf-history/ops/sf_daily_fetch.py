@@ -3,7 +3,7 @@
 The official history endpoint answers 403 to the VPS (LULU-153), so this PC
 fetches once a day and ships only the increment to the VPS:
 
-    preflight -> scripts/update.py (fetch, ALL combos; unchanged) ->
+    preflight -> scripts/update.py --skip-cube (SF fetch only, SH-76) ->
     scripts/export_increment.py -> ssh (forced command) -> ingest_increment.py on the VPS
     -> judge the one-line JSON result.
 
@@ -108,6 +108,11 @@ def parse_ingest_result(stdout_text: str) -> dict[str, Any]:
     return result
 
 
+def build_update_command(py: str, db_path: Path) -> list[str]:
+    """SH-76: the CUBE history fetch is skipped (0 CUBE requests per run)."""
+    return [py, str(SCRIPTS_DIR / "update.py"), "--db", str(db_path), "--skip-cube"]
+
+
 def run_logged(args: list[str], *, timeout: int, stdin=None, capture_stdout: bool = False) -> subprocess.CompletedProcess:
     logger.info("run: %s", " ".join(args))
     proc = subprocess.run(
@@ -130,7 +135,7 @@ def run(args: argparse.Namespace, day: str) -> None:
     logger.info("db=%s exists=%s items_exists=%s", db_path, db_path.is_file(), ITEMS_PATH.is_file())
     logger.info("deliver=%s target=%s key_configured=%s days=%s", deliver, target, bool(key), args.days)
     if args.dry_run:
-        logger.info("[dry-run] would: python scripts/update.py --db %s   (SF + CUBE, ~884 requests)", db_path)
+        logger.info("[dry-run] would: %s   (SF only, 0 CUBE requests)", " ".join(build_update_command("python", db_path)))
         logger.info("[dry-run] would: python scripts/export_increment.py --days %s --out %s", args.days, out_path)
         if deliver:
             logger.info("[dry-run] would: %s < %s", " ".join(build_ssh_command(key or "<SF_DELIVER_SSH_KEY>", target)), out_path)
@@ -151,10 +156,10 @@ def run(args: argparse.Namespace, day: str) -> None:
             raise SfDailyFetchError("SF_DELIVER_SSH_KEY is not set or not a file (use --no-deliver to rehearse)")
 
     py = sys.executable
-    proc = run_logged([py, str(SCRIPTS_DIR / "update.py"), "--db", str(db_path)], timeout=UPDATE_TIMEOUT_SEC)
+    proc = run_logged(build_update_command(py, db_path), timeout=UPDATE_TIMEOUT_SEC)
     if proc.returncode != 0:
         raise SfDailyFetchError(
-            f"update.py exit {proc.returncode} (2=SF safety net, 3=CUBE safety net/error); "
+            f"update.py exit {proc.returncode} (2=SF safety net); "
             "NOT delivering. Tomorrow's window grows automatically."
         )
 

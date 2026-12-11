@@ -31,3 +31,12 @@ def test_ssh_command_uses_dedicated_key_and_no_remote_command() -> None:
     cmd = sf_daily_fetch.build_ssh_command("K", "botuser@h")
     assert cmd[:3] == ["ssh", "-i", "K"] and cmd[-1] == "botuser@h"
     assert "BatchMode=yes" in cmd and "IdentitiesOnly=yes" in cmd
+
+
+def test_update_command_passes_skip_cube() -> None:
+    """SH-76 criterion 4."""
+    cmd = sf_daily_fetch.build_update_command("py", Path("x.sqlite"))
+    assert cmd[0] == "py" and cmd[1].endswith("update.py")
+    assert "--skip-cube" in cmd
+    assert cmd[cmd.index("--db") + 1] == str(Path("x.sqlite"))
+
