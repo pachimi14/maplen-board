@@ -705,8 +705,8 @@
       "announcedNote": "+25% và +30% dùng hệ số đã công bố (chưa thấy trong giá thực tế).",
       "unknown": "Không xác định được bậc premium nên không hiển thị số liệu theo bậc.",
       "tableNote": "Đang hiển thị giá ở các bậc đã chọn.",
-      "baseLineLabel": "Kỳ vọng ở giá gốc",
-      "baseLineNote": "Đường thứ hai là kỳ vọng ở giá gốc (premium +0%)."
+      "dotsNote": "Các chấm là chi phí kỳ vọng khi ☆15–19 và ☆20+ cùng ở từng bậc premium.",
+      "tooltipTitle": "Chi phí kỳ vọng ở từng bậc"
     },
     "chart": {
       "legendExpected": "Kỳ vọng",

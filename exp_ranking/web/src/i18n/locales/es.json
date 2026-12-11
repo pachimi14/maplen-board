@@ -705,8 +705,8 @@
       "announcedNote": "+25% y +30% usan los multiplicadores anunciados (aún no vistos en precios reales).",
       "unknown": "No se pudo determinar el nivel premium, por lo que no se muestran las cifras por nivel.",
       "tableNote": "Mostrando los precios con los niveles elegidos.",
-      "baseLineLabel": "Esperado a precio base",
-      "baseLineNote": "La segunda línea es el coste esperado a precio base (premium +0%)."
+      "dotsNote": "Los puntos muestran el coste esperado con ☆15–19 y ☆20+ en cada nivel de premium.",
+      "tooltipTitle": "Coste esperado en cada nivel"
     },
     "chart": {
       "legendExpected": "Esperado",

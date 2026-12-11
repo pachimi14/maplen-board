@@ -77,7 +77,17 @@ export function extraTooltipPoint(row, extraTooltips) {
   return null;
 }
 
-function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket", extraTooltips = [] }) {
+/**
+ * IMPL_PLAN_SH72 §2-1: an update row (`updateRow`, set by viewModel.js) is
+ * shown at its own `date` -- the time of the price update -- not at the end of
+ * a 4h bucket. Rows without the flag (every other caller) are returned as the
+ * same objects.
+ */
+export function withUpdateRowDisplay(rows) {
+  return rows.map((row) => (row.updateRow === true ? { ...row, displayDate: row.date } : row));
+}
+
+function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket", extraTooltips = [], premiumTiers }) {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
@@ -132,7 +142,8 @@ function ChartTooltipContent({ active, payload, average, t, language, pointKind 
   const dateOptions = { locale: language };
   // IMPL_PLAN_SH51 §1-1: an "instant" point is one real timestamp -- shown
   // as-is, with no 4h bucket range (the default "bucket" path is unchanged).
-  const isInstant = pointKind === "instant";
+  // IMPL_PLAN_SH72 §2-1: an update row is one real timestamp too.
+  const isInstant = pointKind === "instant" || point.updateRow === true;
   const timeLabel = formatTooltipDate(isInstant ? point.date : bucketDisplayDate(point), dateOptions);
   // IMPL_PLAN_SH29 §1: same instant as `timeLabel` above, read on the
   // viewer's own local clock instead -- rendered directly under it (smaller,
@@ -176,6 +187,20 @@ function ChartTooltipContent({ active, payload, average, t, language, pointKind 
       {diffFromAverage != null ? (
         <div className={`mt-1 tabular-nums ${diffFromAverage >= 0 ? "sfh-delta-up" : "sfh-delta-down"}`}>
           {t("sfhistory.chart.tooltipDeltaFromAverage", { delta: formatSignedCompactNeso(diffFromAverage) })}
+        </div>
+      ) : null}
+      {premiumTiers && Array.isArray(point.premiumValues) ? (
+        <div className="mt-1.5 border-t border-slate-700 pt-1.5 text-xs">
+          <div className="text-slate-400">{t("sfhistory.premium.tooltipTitle")}</div>
+          {premiumTiers.map(({ color, label }, k) => (
+            point.premiumValues[k] != null ? (
+              <div key={k} className="flex items-center gap-1.5 tabular-nums">
+                <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+                <span className="text-slate-300">{label}</span>
+                <span className="ml-auto pl-3 text-slate-200">{formatExactNeso(point.premiumValues[k])}</span>
+              </div>
+            ) : null
+          ))}
         </div>
       ) : null}
       {bucketRange != null ? (
@@ -294,9 +319,9 @@ export function shouldShowRevampLegend(revampRow, revampLegend = true) {
   return Boolean(revampRow) && revampLegend !== false;
 }
 
-export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true }) {
+export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true, premiumTiers }) {
   const { t, language } = useTranslation();
-  const mainData = withChartColumns(withDeltas(series), { pointKind });
+  const mainData = withUpdateRowDisplay(withChartColumns(withDeltas(series), { pointKind }));
   const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth, tooltipLabel }) => ({
     key,
     color,
@@ -371,7 +396,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
             {average != null ? (
               <ReferenceLine y={average} stroke="#fbbf24" strokeDasharray="4 4" strokeOpacity={0.7} />
             ) : null}
-            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} />} />
+            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} premiumTiers={premiumTiers} />} />
             <Line
               type="monotone"
               dataKey="confirmed"
@@ -409,6 +434,22 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
                 caller, not this shared one (plan (j): keeps this file's own
                 JSX output, for a call with no `extraSeries`, identical to
                 before this plan). */}
+            {/* IMPL_PLAN_SH72 §3: one dot-only series per premium step, drawn
+                only when the caller passes `premiumTiers`. */}
+            {premiumTiers
+              ? premiumTiers.map(({ color }, k) => (
+                <Line
+                  key={`tier_${k}`}
+                  dataKey={`tier_${k}`}
+                  stroke="none"
+                  dot={{ r: 4, fill: color, stroke: "#0f172a", strokeWidth: 1 }}
+                  activeDot={{ r: 5, fill: color, stroke: "#0f172a", strokeWidth: 1 }}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                  legendType="none"
+                />
+              ))
+              : null}
             {extraRowsList.map(({ key, color, strokeWidth }) => (
               <Line
                 key={`confirmed_${key}`}

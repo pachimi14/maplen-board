@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { extraTooltipPoint, mergeExtraSeriesColumns, shouldShowRevampLegend } from "./SfHistoryChart.jsx";
+import { extraTooltipPoint, mergeExtraSeriesColumns, shouldShowRevampLegend, withUpdateRowDisplay } from "./SfHistoryChart.jsx";
+import { withChartColumns } from "../domain/chartColumns.js";
 
 // IMPL_PLAN_SH44 §2-2/(j): unit coverage for the one new piece of logic
 // this plan adds to the shared chart component -- everything else
@@ -137,5 +138,30 @@ describe("shouldShowRevampLegend", () => {
   });
   it("is hidden when there is no boundary row", () => {
     expect(shouldShowRevampLegend(null)).toBe(false);
+  });
+});
+
+// IMPL_PLAN_SH72 §2-1 / criterion 6: rows without `updateRow` (Cube tab, new
+// equipment page) are untouched; an update row shows its own date.
+describe("withUpdateRowDisplay", () => {
+  it("returns the very same row objects when no row is an update row", () => {
+    const rows = withChartColumns([
+      { date: "2026-08-20T00:00:00Z", expected: 1, closed: true },
+      { date: "2026-08-20T04:00:00Z", expected: 2, closed: true },
+    ]);
+    const out = withUpdateRowDisplay(rows);
+    out.forEach((row, i) => expect(row).toBe(rows[i]));
+  });
+
+  it("an update row shows its own date, not the 4h bucket end; other rows keep theirs", () => {
+    const rows = withChartColumns([
+      { date: "2026-12-09T20:00:00Z", expected: 1, closed: true },
+      { date: "2026-12-10T00:00:00Z", expected: 2, closed: true, updateRow: true },
+    ]);
+    const out = withUpdateRowDisplay(rows);
+    expect(out[0]).toBe(rows[0]);
+    expect(out[1].displayDate).toBe("2026-12-10T00:00:00Z");
+    // the previous bucket's end is the same instant but a different string, so the category keys stay distinct
+    expect(new Set(out.map((row) => row.displayDate)).size).toBe(2);
   });
 });

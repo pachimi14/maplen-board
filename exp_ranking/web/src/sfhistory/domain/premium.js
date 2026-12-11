@@ -6,8 +6,7 @@
 // itemUpgrade 15..19 (lower band) and 20+ (upper band) carry separate steps;
 // ☆14 and below are always base price. A step is never guessed: when the
 // prices do not fit one step cleanly the result is `null` (unknown).
-import { buildExpectedSeries, computeCurrentExpected } from "./series.js";
-import { REVAMP_AT } from "../starforceRevamp.js";
+import { computeCurrentExpected } from "./series.js";
 
 export const PREMIUM_MULTIPLIERS = [1.0, 1.1, 1.15, 1.25, 1.3];
 export const LOWER_BAND_START = 15; // itemUpgrade 15..19
@@ -108,36 +107,4 @@ export function buildPremiumTiers(prices, startStar, targetStar) {
   });
   const drawn = values.map((value, step) => value != null && !(step === steps.lower && (!needsUpper || step === steps.upper)));
   return { values, drawn };
-}
-
-const BASE_STEPS = { lower: 0, upper: 0 };
-
-/**
- * Expected-cost series at base price (step 0) for the same points the main
- * series uses (`points` = gap-filled `/sf-history/prices` points). Points
- * before `REVAMP_AT`, and points whose steps cannot be determined, get
- * `expected: null` (never substituted by the actual value). Returns `null`
- * when the range does not use premium steps (target <= 15).
- */
-export function buildBasePriceSeries(points, startStar, targetStar) {
-  if (!(targetStar > LOWER_BAND_START)) return null;
-  const revampMs = Date.parse(REVAMP_AT);
-  const swapped = points.map((point) => {
-    const prices = point?.prices;
-    if (!Array.isArray(prices) || !(Date.parse(point?.date) >= revampMs)) return { ...point, prices: [] };
-    const steps = detectPremiumSteps(prices);
-    const needsUpper = targetStar > UPPER_BAND_START && steps.hasUpper;
-    if (steps.lower == null || (needsUpper && steps.upper == null)) return { ...point, prices: [] };
-    return { ...point, prices: swapPremiumPrices(prices, steps, BASE_STEPS) };
-  });
-  return buildExpectedSeries(swapped, startStar, targetStar, { revampAt: REVAMP_AT }).map((row, i) => {
-    const date = Date.parse(points[i]?.date);
-    return date >= revampMs ? row : { ...row, expected: null };
-  });
-}
-
-/** True when the base-price line differs from the main line on at least one point. */
-export function baseLineDiffers(mainSeries, baseSeries) {
-  if (!Array.isArray(baseSeries)) return false;
-  return baseSeries.some((row, i) => row.expected != null && row.expected !== mainSeries[i]?.expected);
 }

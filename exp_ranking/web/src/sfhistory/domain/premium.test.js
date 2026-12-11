@@ -3,7 +3,7 @@
 // them from this implementation.
 import { describe, expect, it } from "vitest";
 import reference from "../__fixtures__/premiumReference.json";
-import { baseLineDiffers, buildBasePriceSeries, detectPremiumSteps, swapPremiumPrices } from "./premium.js";
+import { buildPremiumTiers, detectPremiumSteps, swapPremiumPrices } from "./premium.js";
 import { computeCurrentExpected } from "./series.js";
 
 const REL = 1e-9;
@@ -67,42 +67,8 @@ describe("swapPremiumPrices + expected (§5-3, §5-4)", () => {
   });
 });
 
-describe("buildBasePriceSeries (§5-5)", () => {
-  const { baseSeries } = reference;
-  const points = [
-    { date: baseSeries.before, prices: twilight },
-    { date: baseSeries.date, prices: twilight },
-  ];
-  it("0->17 and 0->22 at base price; before the revamp -> null", () => {
-    closeTo(buildBasePriceSeries(points, 0, 17)[1].expected, baseSeries.to17);
-    closeTo(buildBasePriceSeries(points, 0, 22)[1].expected, baseSeries.to22);
-    expect(buildBasePriceSeries(points, 0, 22)[0].expected).toBeNull();
-  });
-  it("unknown steps -> null (never the actual value)", () => {
-    const broken = [...twilight];
-    broken[17] += 1;
-    expect(buildBasePriceSeries([{ date: baseSeries.date, prices: broken }], 0, 22)[0].expected).toBeNull();
-  });
-  it("target <= 15 -> no series", () => {
-    expect(buildBasePriceSeries(points, 0, 15)).toBeNull();
-  });
-  it("step-0 item: base series === main values", () => {
-    const staff = reference.equipment["1382265"].prices;
-    const pts = [{ date: baseSeries.date, prices: staff }];
-    const base = buildBasePriceSeries(pts, 0, 22);
-    expect(base[0].expected).toBe(computeCurrentExpected(staff, 0, 22, { revamp: true }));
-    expect(baseLineDiffers([{ expected: base[0].expected }], base)).toBe(false);
-  });
-  it("baseLineDiffers is true when values differ", () => {
-    const base = buildBasePriceSeries(points, 0, 22);
-    expect(baseLineDiffers([{ expected: 1 }, { expected: 2 }], base)).toBe(true);
-    expect(baseLineDiffers([], null)).toBe(false);
-  });
-});
-
 // IMPL_PLAN_SH72 §6 criteria 4-5. Reference values: IMPL_PLAN_SH72 §1 table
 // (independent exact-fraction calculation, prices of 2026-12-10).
-import { buildPremiumTiers } from "./premium.js";
 
 describe("buildPremiumTiers (SH-72 criteria 4-5)", () => {
   const eq = (id) => reference.equipment[id].prices;
