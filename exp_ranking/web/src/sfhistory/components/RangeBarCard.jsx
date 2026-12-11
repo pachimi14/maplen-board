@@ -1,6 +1,7 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "../../i18n/I18nContext.jsx";
 import { formatAxisDate, formatCompactNeso, formatExactNeso } from "../domain/format.js";
-import { buildRangeBar } from "../domain/postRevamp.js";
+import { buildRangeBar, placeAverageLabel } from "../domain/postRevamp.js";
 import { percentileText } from "./SummaryCards.jsx";
 
 /**
@@ -12,7 +13,34 @@ import { percentileText } from "./SummaryCards.jsx";
  */
 export default function RangeBarCard({ days, from, to, stats, current, percentile }) {
   const { t, language } = useTranslation();
+  const rowRef = useRef(null);
+  const lowRef = useRef(null);
+  const avgRef = useRef(null);
+  const highRef = useRef(null);
+  const [avgLeft, setAvgLeft] = useState(null);
   const bar = buildRangeBar({ low: stats.low, high: stats.high, average: stats.average, current });
+  // The average label sits under the average tick (the bar has 12px of
+  // margin each side, so the tick is at 12 + fraction * (width - 24)); it is
+  // measured after layout and nudged inward only if it would touch the
+  // low / high labels.
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row || !bar || bar.average == null) return undefined;
+    const measure = () => {
+      const rowWidth = row.clientWidth;
+      setAvgLeft(placeAverageLabel({
+        centerPx: 12 + bar.average * (rowWidth - 24),
+        avgWidth: avgRef.current.offsetWidth,
+        rowWidth,
+        lowWidth: lowRef.current.offsetWidth,
+        highWidth: highRef.current.offsetWidth,
+      }));
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(row);
+    return () => observer?.disconnect();
+  });
   if (!bar) return null;
   const pct = (fraction) => `${(fraction * 100).toFixed(2)}%`;
   const overText = bar.over
@@ -32,10 +60,10 @@ export default function RangeBarCard({ days, from, to, stats, current, percentil
           <span className="absolute bottom-full left-1/2 mb-0.5 -translate-x-1/2 text-xs font-semibold" style={{ color: "#60a5fa" }}>{t("sfhistory.range.now")}</span>
         </span>
       </div>
-      <div className="flex justify-between gap-2 text-xs tabular-nums text-slate-300">
-        <span title={formatExactNeso(stats.low)}>{t("sfhistory.range.low", { value: formatCompactNeso(stats.low) })}</span>
-        <span title={formatExactNeso(stats.average)}>{t("sfhistory.range.average", { value: formatCompactNeso(stats.average) })}</span>
-        <span title={formatExactNeso(stats.high)}>{t("sfhistory.range.high", { value: formatCompactNeso(stats.high) })}</span>
+      <div ref={rowRef} className="relative h-4 text-xs tabular-nums text-slate-300">
+        <span ref={lowRef} className="absolute left-0 whitespace-nowrap" title={formatExactNeso(stats.low)}>{t("sfhistory.range.low", { value: formatCompactNeso(stats.low) })}</span>
+        <span ref={avgRef} className="absolute whitespace-nowrap" style={{ left: avgLeft ?? 0, visibility: avgLeft == null ? "hidden" : "visible" }} title={formatExactNeso(stats.average)}>{t("sfhistory.range.average", { value: formatCompactNeso(stats.average) })}</span>
+        <span ref={highRef} className="absolute right-0 whitespace-nowrap" title={formatExactNeso(stats.high)}>{t("sfhistory.range.high", { value: formatCompactNeso(stats.high) })}</span>
       </div>
       <p className="mt-2 text-sm text-slate-200">
         {percentile != null ? percentileText(t, percentile) : "--"}

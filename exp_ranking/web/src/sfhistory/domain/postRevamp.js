@@ -213,3 +213,18 @@ export function selectedRowKey(steps, selected) {
   }
   return null;
 }
+
+/**
+ * IMPL_PLAN_SH75 §2-2: left edge (px, within a row of `rowWidth`) of the
+ * "平均" label so it is centred under the average tick (`centerPx`) but never
+ * overlaps the low label (left end, `lowWidth`) or the high label (right end,
+ * `highWidth`); it is moved inward by the minimum, with a `gap` between labels.
+ * If there is no room at all it stays between the two as far as possible.
+ */
+export function placeAverageLabel({ centerPx, avgWidth, rowWidth, lowWidth, highWidth, gap = 8 }) {
+  const wanted = centerPx - avgWidth / 2;
+  const min = lowWidth + gap;
+  const max = rowWidth - highWidth - gap - avgWidth;
+  if (max < min) return Math.max(0, Math.min(rowWidth - avgWidth, (min + max) / 2));
+  return Math.min(max, Math.max(min, wanted));
+}

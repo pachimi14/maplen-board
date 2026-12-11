@@ -9,6 +9,7 @@ import {
   computeYAxis,
   describeVsAverage,
   pickForRow,
+  placeAverageLabel,
   pickVisibleLabels,
   postColumnCount,
   premiumStepLabel,
@@ -215,5 +216,23 @@ describe("premium table (§2-5)", () => {
   });
   it("premiumStepLabel", () => {
     expect([0, 1, 2, 3, 4].map(premiumStepLabel)).toEqual(["+0%", "+10%", "+15%", "+25%", "+30%"]);
+  });
+});
+
+describe("placeAverageLabel (§2-2)", () => {
+  const base = { avgWidth: 80, rowWidth: 300, lowWidth: 60, highWidth: 60, gap: 8 };
+  it("centred under the tick when there is room", () => {
+    expect(placeAverageLabel({ ...base, centerPx: 150 })).toBe(110);
+  });
+  it("tick near the left end: pushed right of the low label, by the minimum", () => {
+    expect(placeAverageLabel({ ...base, centerPx: 20 })).toBe(68);
+  });
+  it("tick near the right end: pushed left of the high label", () => {
+    expect(placeAverageLabel({ ...base, centerPx: 290 })).toBe(300 - 60 - 8 - 80);
+  });
+  it("no room at all: stays between the two labels, inside the row", () => {
+    const left = placeAverageLabel({ ...base, rowWidth: 180, centerPx: 90 });
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left + 80).toBeLessThanOrEqual(180);
   });
 });
