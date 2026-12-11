@@ -22,7 +22,7 @@ STEP_NAME = "Fetch ranking and export JSON"
 EXCLUDED_KEYS = {
     "GH_TOKEN": "resolved at run time from `gh auth token`",
     "GH_REPO": "resolved at run time from `gh repo view`",
-    "SKIP_MSU_RANKING_FETCH": "driven by commit message [web-only]; PC never sets it",
+    "SKIP_MSU_RANKING_FETCH": "set to true by the workflow on push-triggered runs (LULU-217); PC never sets it",
     "FORCE_RANKING_FETCH": "driver decides (never force; day-exists skip stays on)",
     "ENFORCE_JST_FETCH_WINDOW": "driver decides from the clock (event-driven in CI)",
     "SKIP_DEPLOY_IF_DAY_CAPTURED": "CI deploy gate only; irrelevant to the PC run",

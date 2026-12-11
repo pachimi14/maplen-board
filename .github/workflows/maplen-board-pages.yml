@@ -216,7 +216,9 @@ jobs:
           SQLITE_DB_PATH: data/ranking.db
           CHARACTER_META_JSON_PATH: data/character_meta.json
           NAVIGATOR_REQUEST_DELAY_SEC: "0.35"
-          SKIP_MSU_RANKING_FETCH: ${{ contains(github.event.head_commit.message, '[web-only]') && 'true' || '' }}
+          # LULU-217 / IMPL_PLAN_push-no-fetch: a push only ships code; fetching
+          # is the job of the PC task / workflow_dispatch. Never fetch on push.
+          SKIP_MSU_RANKING_FETCH: ${{ github.event_name == 'push' && 'true' || '' }}
           NAVIGATOR_FETCH_ENABLED: "false"
           # T12 P4: v1 (data/rankings.json) generation, hydrate, and import
           # settings removed here (HYDRATE_META_FROM_PAGES, SNAPSHOT_IMPORT_
