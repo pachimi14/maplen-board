@@ -1,6 +1,6 @@
 # IMPL_PLAN_navigator-trigger-off — Navigator の自動起動(`workflow_run`)を止め、公開の実行枠を毎日6時間占有しないようにする
 
-> 1計画書=1縦切りテーマ(PR-001)。状態: **承認待ち**(2026-12-11 起案、統括)
+> 1計画書=1縦切りテーマ(PR-001)。状態: **承認済み**(2026-12-11 起案、統括 / 同日ユーザー承認「案 A で出して」)
 > 本計画は GitHub Actions の起動条件の変更 = **ユーザー専権事項**。承認と push はユーザーの明示指示を待つ。
 > 参照: DECISION_LOG **LULU-239**(発見の経緯) / **LULU-152**・`IMPL_PLAN_navigator-cron-silence.md`(cron 静音化の前例) / **LULU-150**(公式 403) / **LULU-170**(`world_id` はベストエフォート、ユーザー決定)
 
