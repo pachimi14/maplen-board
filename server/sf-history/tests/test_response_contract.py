@@ -116,6 +116,7 @@ def test_latest_root_keys_match_contract(_env: Path) -> None:
                 "prices": [999.0] + [None] * 21,
                 "cubes": [1.0, 2.0, None, None],
                 "cubeOrder": ["RED", "BLACK", "ADDITIONAL", "WHITE_ADDITIONAL"],
+                "nextUpdateAt": "2026-12-24T00:00:00Z",
             }
 
     app_module.app.state.latest_cache = FakeCache()

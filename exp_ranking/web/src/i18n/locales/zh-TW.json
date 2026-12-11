@@ -700,6 +700,7 @@
       "tierUpper": "☆20+",
       "current": "目前",
       "selectedExpected": "所選階段的期望值",
+      "nextUpdate": "下次價格更新:{{date}}",
       "derivedNote": "階段是根據目前價格推算的(非官方顯示)。",
       "announcedNote": "+25%、+30% 採用公告的倍率(尚未在實際價格中確認)。",
       "unknown": "無法判定溢價階段,因此不顯示各階段的數字。",
