@@ -72,3 +72,43 @@ describe("selectUpdatePoints", () => {
     expect(thin).toEqual(full);
   });
 });
+
+// IMPL_PLAN_SH73: a post-revamp point whose required prices are not all numbers
+// is dropped, never an update row and never the comparison base.
+describe("selectUpdatePoints with gaps (SH-73)", () => {
+  const full = (base) => Array.from({ length: 25 }, (_, i) => base + i * 100);
+  const gap = (base) => full(base).map((v, i) => (i <= 21 ? null : v));
+  const pt = (d, h, p) => ({ date: at(d, h), prices: p });
+  const D = "2026-12-10T00:00:00Z";
+
+  it("1. production-shaped Staff: gap points then an in-progress equal-price point -> 1 row", () => {
+    const pts = [pt(D, 0, full(2000)), pt(D, 4, full(2000)), pt(D, 8, full(2000)), pt(D, 12, full(2000)), pt(D, 16, full(2000)),
+      pt(D, 20, gap(2000)), pt(D, 24, gap(2000)), pt(D, 28, full(2000))];
+    for (const target of [22, 25]) {
+      const out = selectUpdatePoints(pts, 0, target);
+      expect(out.map((p) => p.date)).toEqual([D]);
+    }
+  });
+
+  it("2. price changes after the gap -> 2 rows, 2nd is the first complete point after the gap", () => {
+    const pts = [pt(D, 0, full(2000)), pt(D, 20, gap(2000)), pt(D, 24, gap(2000)), pt(D, 28, full(3000)), pt(D, 32, full(3000))];
+    const out = selectUpdatePoints(pts, 0, 22);
+    expect(out.map((p) => p.date)).toEqual([D, at(D, 28)]);
+  });
+
+  it("3. first post-revamp point incomplete -> first row is the first complete point", () => {
+    const pts = [pt(D, 0, gap(2000)), pt(D, 4, gap(2000)), pt(D, 8, full(2000)), pt(D, 12, full(2000))];
+    const out = selectUpdatePoints(pts, 0, 22);
+    expect(out.map((p) => p.date)).toEqual([at(D, 8)]);
+    expect(out[0]).toMatchObject({ updateRow: true, closed: true });
+  });
+
+  it("4. no complete post-revamp point -> 0 rows (pre-revamp points kept)", () => {
+    const before = run(2, "2026-12-09T00:00:00Z", prices(1000));
+    const pts = [pt(D, 0, gap(2000)), pt(D, 4, gap(2000))];
+    expect(selectUpdatePoints(pts, 0, 22)).toEqual([]);
+    const out = selectUpdatePoints([...before, ...pts], 0, 22);
+    expect(out).toHaveLength(2);
+    expect(out.some((p) => p.updateRow)).toBe(false);
+  });
+});
