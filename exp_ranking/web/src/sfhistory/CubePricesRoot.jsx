@@ -4,14 +4,17 @@ import { useTranslation } from "../i18n/I18nContext.jsx";
 import { useDashboardStore } from "../taskManager/storage/useDashboardStore.js";
 import { setDashboardThemeColor, setDashboardThemeDepth } from "../taskManager/domain/dashboardModel.js";
 import { sfHistorySource } from "./integrations/sfHistorySource.js";
-import { DEFAULT_PERIOD, computeStats, currentPercentile, sliceByPeriod } from "./domain/series.js";
+import { DEFAULT_PERIOD, PERIOD_DAYS, computeStats, currentPercentile, sliceByPeriod } from "./domain/series.js";
 import {
+  CUBE_GRADE_LABEL_KEYS,
   CUBE_TYPE_DISPLAY_NAMES,
   CUBE_TYPE_ORDER,
+  DEFAULT_CUBE_GRADE,
+  buildCubePostRevamp,
   buildCubeSeries,
   carryAdditionalCubeTypes,
-  currentCubeValue,
-  hasPointsOnOrAfter,
+  currentCubeGradeValue,
+  preRevampRows,
   resolveCubeColor,
 } from "./domain/cubeSeries.js";
 import { resolveCarriedSelection } from "./domain/selectionCarry.js";
@@ -21,10 +24,12 @@ import SfHistoryTabs from "./SfHistoryTabs.jsx";
 import EquipmentSelector from "./components/EquipmentSelector.jsx";
 import EquipmentSetPicker from "./components/EquipmentSetPicker.jsx";
 import CubeTypeSelector from "./components/CubeTypeSelector.jsx";
+import CubeGradeSelector from "./components/CubeGradeSelector.jsx";
 import CubeLegend from "./components/CubeLegend.jsx";
 import PeriodTabs from "./components/PeriodTabs.jsx";
 import SfHistoryChart from "./components/SfHistoryChart.jsx";
-import SummaryCards from "./components/SummaryCards.jsx";
+import ConclusionCard from "./components/ConclusionCard.jsx";
+import RangeBarCard from "./components/RangeBarCard.jsx";
 import WeekdayHeatmap from "./components/WeekdayHeatmap.jsx";
 import "./sfhistory.css";
 
@@ -49,6 +54,13 @@ const WHITE_CUBE_DATA_START = "2026-06-11";
  * Bonus Potential/White) instead of a star range, and the SAME chart/
  * summary/heatmap components SfHistoryRoot.jsx already uses.
  *
+ * IMPL_PLAN_SH70: the screen follows the SF tab (SH-75) -- a conclusion card
+ * (today's price of the selected potential grade vs. the pre-revamp average),
+ * the pre-revamp range bar, and a chart of the pre-revamp line plus the
+ * current price right of the revamp line. Since 2026-12-10 the price differs
+ * per grade and is fixed for two weeks, so there is no post-revamp history to
+ * draw; the current prices come from `/latest`'s `cubeGrades`.
+ *
  * K1 (plan §0): cube prices are raw market prices, never an Expected-cost
  * calculation -- this file never imports `./starforce.js`, directly or
  * transitively (`domain/cubeSeries.js`'s own header comment has the same
@@ -56,8 +68,8 @@ const WHITE_CUBE_DATA_START = "2026-06-11";
  *
  * §3-1: every statistic (`sliceByPeriod`/`computeStats`/`currentPercentile`
  * from `domain/series.js`, `WeekdayHeatmap`'s own `buildWeekdayHeatmap`) and
- * every display component (`EquipmentSelector`/`PeriodTabs`/`SummaryCards`/
- * `SfHistoryChart`/`WeekdayHeatmap`) is the exact same one SfHistoryRoot.jsx
+ * every display component (`EquipmentSelector`/`PeriodTabs`/`ConclusionCard`/
+ * `RangeBarCard`/`SfHistoryChart`/`WeekdayHeatmap`) is the exact same one SfHistoryRoot.jsx
  * uses, imported unmodified -- `domain/cubeSeries.js#buildCubeSeries` is the
  * one adapter that reshapes a cube point into the row shape those shared
  * functions already expect (see that file's own header for why it exists).
@@ -99,9 +111,11 @@ export default function CubePricesRoot() {
   // anywhere else.
   const [additionalCubeTypes, setAdditionalCubeTypes] = useState([]);
   const [period, setPeriod] = useState(DEFAULT_PERIOD);
+  // IMPL_PLAN_SH70 §3 (A): the potential grade whose current price is shown.
+  const [grade, setGrade] = useState(DEFAULT_CUBE_GRADE);
 
   const [cubePricesState, setCubePricesState] = useState({ status: "idle", points: [], cubeOrder: null, endDate: null });
-  const [latestState, setLatestState] = useState({ status: "idle", cubes: null, cubeOrder: null, latestUpdatedAt: null });
+  const [latestState, setLatestState] = useState({ status: "idle", cubeGrades: null, cubeOrder: null, latestUpdatedAt: null, nextUpdateAt: null });
 
   useEffect(() => {
     let cancelled = false;
@@ -194,10 +208,16 @@ export default function CubePricesRoot() {
     sfHistorySource.loadLatest(selectedItemId).then((result) => {
       if (cancelled) return;
       if (!result.ok) {
-        setLatestState({ status: "error", cubes: null, cubeOrder: null, latestUpdatedAt: null });
+        setLatestState({ status: "error", cubeGrades: null, cubeOrder: null, latestUpdatedAt: null, nextUpdateAt: null });
         return;
       }
-      setLatestState({ status: "ready", cubes: result.cubes, cubeOrder: result.cubeOrder, latestUpdatedAt: result.latestUpdatedAt });
+      setLatestState({
+        status: "ready",
+        cubeGrades: result.cubeGrades,
+        cubeOrder: result.cubeOrder,
+        latestUpdatedAt: result.latestUpdatedAt,
+        nextUpdateAt: result.nextUpdateAt,
+      });
     });
     return () => {
       cancelled = true;
@@ -209,13 +229,38 @@ export default function CubePricesRoot() {
     () => (cubePricesReady ? buildCubeSeries(cubePricesState.points, cubePricesState.cubeOrder, cubeType) : []),
     [cubePricesReady, cubePricesState.points, cubePricesState.cubeOrder, cubeType],
   );
-  const periodSeries = useMemo(() => sliceByPeriod(fullSeries, period), [fullSeries, period]);
+  // IMPL_PLAN_SH70 §2-2: the line, the statistics, the range bar and the weekday
+  // heatmap all use the last N days BEFORE the revamp (the price after it is
+  // one fixed value per grade, drawn by `postRevamp` below).
+  const periodSeries = useMemo(() => sliceByPeriod(preRevampRows(fullSeries, REVAMP_AT), period), [fullSeries, period]);
   const stats = useMemo(() => computeStats(periodSeries), [periodSeries]);
-  // Any visible point from the revamp on is a Rare-grade price, so the note shows even when the chart draws no vertical line (no earlier point in view).
-  const showRevampNote = useMemo(() => hasPointsOnOrAfter(periodSeries, REVAMP_AT), [periodSeries]);
+  const hasPreRevampHistory = periodSeries.some((row) => row.expected != null);
 
-  const currentExpected = latestState.status === "ready" ? currentCubeValue(latestState.cubes, latestState.cubeOrder, cubeType) : null;
+  const currentExpected = latestState.status === "ready"
+    ? currentCubeGradeValue(latestState.cubeGrades, latestState.cubeOrder, cubeType, grade)
+    : null;
   const percentile = useMemo(() => currentPercentile(periodSeries, currentExpected), [periodSeries, currentExpected]);
+  const gradeLabel = t(CUBE_GRADE_LABEL_KEYS[grade]);
+  const postRevamp = useMemo(
+    () => (hasPreRevampHistory
+      ? buildCubePostRevamp(currentExpected, periodSeries.length, {
+        revampAt: REVAMP_AT,
+        labels: {
+          legendPre: t("sfhistoryCube.legendPre", { cube: CUBE_TYPE_DISPLAY_NAMES[cubeType] }),
+          legendPost: t("sfhistoryCube.legendPost", { grade: gradeLabel }),
+          tooltipKey: "sfhistoryCube.tooltipPost",
+        },
+      })
+      : undefined),
+    [hasPreRevampHistory, currentExpected, periodSeries.length, cubeType, gradeLabel, t],
+  );
+  // "今 {value}" beside every cube name in the legend (selected grade).
+  const currentByType = useMemo(() => {
+    const map = {};
+    if (latestState.status !== "ready") return map;
+    for (const type of CUBE_TYPE_ORDER) map[type] = currentCubeGradeValue(latestState.cubeGrades, latestState.cubeOrder, type, grade);
+    return map;
+  }, [latestState, grade]);
 
   // IMPL_PLAN_SH44 §2-2: one period-sliced series per ADDITIONAL cube type,
   // built the exact same way `fullSeries`/`periodSeries` above build the
@@ -229,7 +274,7 @@ export default function CubePricesRoot() {
   const extraSeriesForChart = useMemo(() => {
     if (!cubePricesReady || !additionalCubeTypes.length) return [];
     return additionalCubeTypes.map((type) => {
-      const series = sliceByPeriod(buildCubeSeries(cubePricesState.points, cubePricesState.cubeOrder, type), period);
+      const series = sliceByPeriod(preRevampRows(buildCubeSeries(cubePricesState.points, cubePricesState.cubeOrder, type), REVAMP_AT), period);
       return { key: type, series, color: colorByType[type], strokeWidth: ADDITIONAL_CUBE_LINE_WIDTH };
     });
   }, [cubePricesReady, cubePricesState.points, cubePricesState.cubeOrder, additionalCubeTypes, period, colorByType]);
@@ -263,9 +308,27 @@ export default function CubePricesRoot() {
                 />
               </div>
               <CubeTypeSelector value={cubeType} onChange={handleCubeTypeChange} />
+              <CubeGradeSelector value={grade} onChange={setGrade} />
             </div>
 
-            <PeriodTabs value={period} onChange={setPeriod} />
+            {/* IMPL_PLAN_SH70 §2-2: the conclusion first -- today's price of the
+                selected grade, how it compares with the pre-revamp average, and
+                until when it holds. */}
+            <ConclusionCard
+              title={t("sfhistoryCube.nowTitle", {
+                name: selectedAlias?.itemName ?? selectedItem.itemName,
+                cube: CUBE_TYPE_DISPLAY_NAMES[cubeType],
+                grade: gradeLabel,
+              })}
+              currentStatus={latestState.status}
+              currentExpected={currentExpected}
+              currentUpdatedAt={latestState.latestUpdatedAt}
+              nextUpdateAt={latestState.nextUpdateAt}
+              average={hasPreRevampHistory && stats.count > 0 ? stats.average : null}
+              days={hasPreRevampHistory ? PERIOD_DAYS[period] : null}
+            />
+
+            <PeriodTabs value={period} onChange={setPeriod} label={t("sfhistory.period.compareLabel")} />
 
             {/* K2/§3-2: White Cube has no history before this date -- a
                 factual note, not an evaluation, shown only while that tab is
@@ -281,14 +344,16 @@ export default function CubePricesRoot() {
                 as the White Cube note above. */}
             <p className="sfh-field-label">{t("sfhistoryCube.statsScope", { cube: CUBE_TYPE_DISPLAY_NAMES[cubeType] })}</p>
 
-            <SummaryCards
-              currentStatus={latestState.status}
-              currentExpected={currentExpected}
-              currentUpdatedAt={latestState.latestUpdatedAt}
-              dataEndDate={cubePricesState.endDate}
-              stats={stats}
-              percentile={percentile}
-            />
+            {latestState.status === "ready" && currentExpected != null && stats.count > 0 ? (
+              <RangeBarCard
+                days={PERIOD_DAYS[period]}
+                from={periodSeries[0].date}
+                to={periodSeries[periodSeries.length - 1].date}
+                stats={stats}
+                current={currentExpected}
+                percentile={percentile}
+              />
+            ) : null}
 
             {/* IMPL_PLAN_SH45: the legend, directly above the chart it
                 describes, IS the comparison control now (see CubeLegend.jsx's
@@ -299,6 +364,7 @@ export default function CubePricesRoot() {
               mainCubeType={cubeType}
               additionalCubeTypes={additionalCubeTypes}
               colorByType={colorByType}
+              currentByType={currentByType}
               onToggleAdditional={handleToggleAdditionalCubeType}
             />
 
@@ -323,11 +389,10 @@ export default function CubePricesRoot() {
                   mainColor={colorByType[cubeType]}
                   mainStrokeWidth={MAIN_CUBE_LINE_WIDTH}
                   extraSeries={extraSeriesForChart}
-                  revampAt={REVAMP_AT}
-                  revampLegend={false}
+                  postRevamp={postRevamp}
                 />
               )}
-              {cubePricesReady && showRevampNote ? <p className="mt-1 text-xs text-slate-500">{t("sfhistoryCube.revampNote")}</p> : null}
+              {cubePricesReady && !hasPreRevampHistory ? <p className="mt-1 text-xs text-slate-500">{t("sfhistoryCube.noPreRevamp")}</p> : null}
             </div>
 
             <WeekdayHeatmap series={periodSeries} />

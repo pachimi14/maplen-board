@@ -124,3 +124,16 @@ describe("CubeLegend (IMPL_PLAN_SH45)", () => {
     expect(swatchCount).toBe(CUBE_TYPE_ORDER.length); // main + 3 additional, all shown
   });
 });
+
+// IMPL_PLAN_SH70: "今 {value}" beside each cube name (selected grade).
+describe("CubeLegend current price (IMPL_PLAN_SH70)", () => {
+  it("shows the compact current value next to every cube that has one, and nothing without currentByType", () => {
+    const props = { mainCubeType: "RED", additionalCubeTypes: [], colorByType: COLOR_BY_TYPE, onToggleAdditional: () => {} };
+    const html = render({ ...props, currentByType: { RED: 133170, BLACK: 244490, ADDITIONAL: null } });
+    expect(html.match(/sfh-cube-legend-now/g)).toHaveLength(2);
+    // `t` is the key echo here, so the value is asserted through the exact-value title.
+    expect(html).toContain("133,170");
+    expect(html).toContain("244,490");
+    expect(render(props)).not.toContain("sfh-cube-legend-now");
+  });
+});

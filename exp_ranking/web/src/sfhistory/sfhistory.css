@@ -522,6 +522,13 @@ html:not([data-theme-depth="deep"]) .sfh-cube-legend {
   color: inherit;
 }
 
+/* IMPL_PLAN_SH70: "今 {value}" beside a cube name in the legend. */
+.sfh-cube-legend-now {
+  margin-left: 0.5rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
 .sfh-cube-legend-badge {
   margin-left: 0.4rem;
   border-radius: 999px;

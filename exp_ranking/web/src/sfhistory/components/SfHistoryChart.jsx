@@ -116,12 +116,40 @@ export function buildPostModel(postRevamp, preRows) {
   const columns = Array.isArray(postRevamp?.columns) ? postRevamp.columns : [];
   const pre = preRows.map((row) => row.expected).filter(finiteNumber);
   if (!columns.length || !pre.length) return null;
+  // IMPL_PLAN_SH70: overlaid extra lines (`confirmed_<key>` / `bridge_<key>`
+  // columns, only the Cube tab has them) must not be clipped by the fixed axis.
+  // The axis, where the current price sits (in / pinned) and the "x times the
+  // pre-revamp high/low" ratio all come from the main line exactly as on the SF
+  // tab; the axis is only extended afterwards if an overlaid line leaves it.
+  // No extra lines -> identical.
+  const overlay = [];
+  for (const row of preRows) {
+    for (const key of Object.keys(row)) {
+      if ((key.startsWith("confirmed_") || key.startsWith("bridge_")) && finiteNumber(row[key])) overlay.push(row[key]);
+    }
+  }
   const tiers = (Array.isArray(postRevamp.tiers) ? postRevamp.tiers : []).filter((tier) => finiteNumber(tier?.value));
   const columnValues = [...new Set(columns.map((column) => column.value))];
   const values = [...columnValues, ...tiers.map((tier) => tier.value)];
   const low = Math.min(...pre);
   const high = Math.max(...pre);
-  const axis = computeYAxis({ low, high, values });
+  const baseAxis = computeYAxis({ low, high, values });
+  let axis = baseAxis;
+  if (overlay.length) {
+    const overlayLow = Math.min(...overlay);
+    const overlayHigh = Math.max(...overlay);
+    if (overlayLow < baseAxis.min || overlayHigh > baseAxis.max) {
+      const inside = values.filter((_, index) => baseAxis.placement[index] === "in");
+      const widened = computeYAxis({ low: Math.min(low, overlayLow), high: Math.max(high, overlayHigh), values: inside });
+      // A value that was pinned to the old edge but now lies inside the extended
+      // axis is drawn at its real height ("in"); one still outside stays pinned.
+      const placement = values.map((value, index) => {
+        if (baseAxis.placement[index] === "in") return "in";
+        return value > widened.max ? "high" : value < widened.min ? "low" : "in";
+      });
+      axis = { ...widened, placement };
+    }
+  }
   const placementOf = new Map(columnValues.map((value, index) => [value, axis.placement[index]]));
   const plot = (value) => (placementOf.get(value) === "high" ? axis.max : placementOf.get(value) === "low" ? axis.min : value);
   const currentValue = columns[columns.length - 1].value;
@@ -174,7 +202,7 @@ function PostMarks({ xAxisMap, yAxisMap, lastKey, currentY, currentLabel, labelB
   );
 }
 
-function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket", extraTooltips = [] }) {
+function ChartTooltipContent({ active, payload, average, t, language, pointKind = "bucket", extraTooltips = [], postTooltipKey = "sfhistory.chart.tooltipPostRevamp" }) {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
@@ -183,7 +211,7 @@ function ChartTooltipContent({ active, payload, average, t, language, pointKind 
   if (point.postStart != null) {
     return (
       <div className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm shadow-lg">
-        <div className="text-slate-400">{t("sfhistory.chart.tooltipPostRevamp", { date: formatAxisDate(point.postStart, { locale: language }) })}</div>
+        <div className="text-slate-400">{t(postTooltipKey, { date: formatAxisDate(point.postStart, { locale: language }) })}</div>
         <div className="mt-0.5 font-bold tabular-nums" style={{ color: POST_LABEL_COLOR }}>{formatExactNeso(point.postRaw)}</div>
       </div>
     );
@@ -402,6 +430,10 @@ export function shouldShowRevampLegend(revampRow, revampLegend = true) {
 }
 
 export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true, postRevamp }) {
+  // IMPL_PLAN_SH70: `postRevamp.labels` = { legendPre, legendPost (already
+  // translated strings), tooltipKey (i18n key taking {{date}}) } lets the Cube
+  // tab word the legend/tooltip as prices, not expected costs. Omitted -> the
+  // SF tab's own wording.
   const { t, language } = useTranslation();
   const mainData = withChartColumns(withDeltas(series), { pointKind });
   const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth, tooltipLabel }) => ({
@@ -525,7 +557,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
                 />
               ))
               : null}
-            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} />} />
+            <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} postTooltipKey={postRevamp?.labels?.tooltipKey} />} />
             <Line
               type="monotone"
               dataKey="confirmed"
@@ -631,9 +663,9 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
           is unchanged by this plan (plan (f)). */}
       {post ? (
         <p className="mt-1 text-xs text-slate-400">
-          <span style={{ color: mainColor }}>{t("sfhistory.chart.legendPre")}</span>
+          <span style={{ color: mainColor }}>{postRevamp?.labels?.legendPre ?? t("sfhistory.chart.legendPre")}</span>
           {" / "}
-          <span style={{ color: POST_LABEL_COLOR }}>{t("sfhistory.chart.legendPost")}</span>
+          <span style={{ color: POST_LABEL_COLOR }}>{postRevamp?.labels?.legendPost ?? t("sfhistory.chart.legendPost")}</span>
         </p>
       ) : null}
       {bandRange ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.filledBandLegend")}</p> : null}

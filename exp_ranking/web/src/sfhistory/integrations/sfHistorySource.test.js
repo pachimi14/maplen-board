@@ -251,6 +251,21 @@ describe("normalizeLatestPayload", () => {
     expect(result.cubeOrder).toEqual(["RED", "BLACK", "ADDITIONAL", "WHITE_ADDITIONAL"]);
   });
 
+  // IMPL_PLAN_SH70: `cubeGrades[grade][cube]`.
+  it("IMPL_PLAN_SH70: passes cubeGrades through (4 grades x 4 cubes), non-finite entries become null", () => {
+    const grades = [[46400, 85200, 90300, 112800], [53400, 97900, 103800, 129800], [85800, 157500, 166900, 208600], [133170, "x", 247830, null]];
+    const result = normalizeLatestPayload({ ...latestPayload, cubeGrades: grades }, 1003720);
+    expect(result.cubeGrades[0]).toEqual([46400, 85200, 90300, 112800]);
+    expect(result.cubeGrades[3]).toEqual([133170, null, 247830, null]);
+  });
+
+  it("IMPL_PLAN_SH70: cubeGrades is null when the server omits it or sends a malformed one", () => {
+    expect(normalizeLatestPayload(latestPayload, 1003720).cubeGrades).toBeNull();
+    expect(normalizeLatestPayload({ ...latestPayload, cubeGrades: "x" }, 1003720).cubeGrades).toBeNull();
+    expect(normalizeLatestPayload({ ...latestPayload, cubeGrades: [1, 2] }, 1003720).cubeGrades).toBeNull();
+    expect(normalizeLatestPayload({ itemId: 1, prices: "x" }, 1).cubeGrades).toBeNull();
+  });
+
   it("IMPL_PLAN_SH41 §1: defaults cubes/cubeOrder to null when the server omits them", () => {
     const result = normalizeLatestPayload({ itemId: 1003720, prices: [1] }, 1003720);
     expect(result.cubes).toBeNull();
@@ -334,6 +349,7 @@ describe("createSfHistorySource (design §10.2: simple requests only, no custom 
         prices: null,
         latestUpdatedAt: null,
         cubes: null,
+        cubeGrades: null,
         cubeOrder: null,
         nextUpdateAt: null,
       });

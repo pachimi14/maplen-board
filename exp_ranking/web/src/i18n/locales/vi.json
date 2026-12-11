@@ -679,16 +679,9 @@
       "currentUnavailable": "Không lấy được giá hiện tại",
       "currentUnavailableHint": "Lấy giá từ nguồn thất bại. Chúng tôi không thay thế bằng giá trị lịch sử gần nhất.",
       "currentAsOf": "Tính đến {{timestamp}}",
-      "updateCadence": "Cập nhật mỗi ngày một lần (khoảng 17:00 JST)",
-      "dataAsOf": "Dữ liệu tính đến {{timestamp}}",
-      "periodAverage": "Trung bình kỳ",
-      "periodHigh": "Cao nhất kỳ",
-      "periodLow": "Thấp nhất kỳ",
-      "currentPosition": "Vị trí hiện tại",
       "percentileCheaperThan": "Rẻ hơn {{percent}}% của kỳ này",
       "percentileLowest": "Rẻ nhất trong kỳ này",
-      "percentileHighest": "Đắt nhất trong kỳ này",
-      "noConfirmedData": "Không có dữ liệu đã xác nhận trong kỳ này"
+      "percentileHighest": "Đắt nhất trong kỳ này"
     },
     "now": {
       "title": "{{name}} ☆{{start}}→☆{{target}}: chi phí kỳ vọng hiện tại",
@@ -846,6 +839,18 @@
     },
     "statsScope": "Số liệu và bản đồ nhiệt bên dưới chỉ dành cho {{cube}}.",
     "whiteCubeNote": "Lịch sử giá White Cube bắt đầu từ {{date}}.",
-    "revampNote": "Các điểm từ đợt đại tu cường hóa ngày 2026-12-10 trở đi là giá của cube bậc Rare (đường dọc đánh dấu đợt đại tu; giá theo từng bậc sẽ sớm có)."
+    "grade": {
+      "label": "Bậc tiềm năng",
+      "rare": "Rare",
+      "epic": "Epic",
+      "unique": "Unique",
+      "legendary": "Legendary"
+    },
+    "nowTitle": "{{name}}: giá hiện tại của {{cube}} ({{grade}})",
+    "legendPre": "Giá trước đợt đại tu ({{cube}})",
+    "legendPost": "Giá hiện tại, sau đại tu ({{grade}})",
+    "tooltipPost": "Từ {{date}} · giá sau đại tu",
+    "legendNow": "Hiện tại {{value}}",
+    "noPreRevamp": "Cube này không có lịch sử trước đợt đại tu ngày 2026-12-10. Xem giá hiện tại ở trên."
   }
 }

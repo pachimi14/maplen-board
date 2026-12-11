@@ -7,12 +7,15 @@ import { describeVsAverage } from "../domain/postRevamp.js";
  * how it compares with the pre-revamp period average, and until when it holds.
  * Presentational only. `average`/`days` are `null` when the range has no
  * pre-revamp history (§2-6: the comparison row is then not drawn).
+ * IMPL_PLAN_SH70: `title` (an already translated string) replaces the SF
+ * "name ☆a→☆b の今の期待強化費" first line -- the Cube tab passes its own;
+ * omitted, the card is exactly what it was.
  */
-export default function ConclusionCard({ name, startStar, targetStar, currentStatus, currentExpected, currentUpdatedAt, nextUpdateAt, average, days }) {
+export default function ConclusionCard({ name, startStar, targetStar, title: titleOverride, currentStatus, currentExpected, currentUpdatedAt, nextUpdateAt, average, days }) {
   const { t, language } = useTranslation();
   const ready = currentStatus === "ready" && currentExpected != null;
 
-  const title = t("sfhistory.now.title", { name, start: startStar, target: targetStar });
+  const title = titleOverride ?? t("sfhistory.now.title", { name, start: startStar, target: targetStar });
   if (!ready) {
     return (
       <div className="sfh-summary-card">

@@ -184,6 +184,70 @@ describe("buildPostModel", () => {
   });
 });
 
+// IMPL_PLAN_SH70: overlaid extra lines (Cube tab) widen the axis so they are not clipped;
+// without them nothing changes.
+describe("buildPostModel with overlaid extra lines", () => {
+  const col = (key, value, first = false) => ({ key, periodIndex: 0, first, start: "2026-12-10T00:00:00Z", value });
+  const pre = [100, 150, 200].map((expected, i) => ({ date: `d${i}`, expected }));
+
+  it("an extra line above the main range pushes the axis up; the ratio basis stays the main high", () => {
+    const withExtra = pre.map((row, i) => ({ ...row, [`confirmed_X`]: [400, 500, 600][i], bridge_X: null }));
+    const plain = buildPostModel({ columns: [col("post:0:0", 230, true)], tiers: [] }, pre);
+    const model = buildPostModel({ columns: [col("post:0:0", 230, true)], tiers: [] }, withExtra);
+    expect(model.axis.max).toBeGreaterThanOrEqual(600);
+    expect(plain.axis.max).toBeLessThan(600);
+    expect(model.high).toBe(200);
+    expect(model.low).toBe(100);
+  });
+
+  it("an extra line inside the main axis changes nothing (axis, pinning and ratio basis stay the main line's)", () => {
+    const inside = pre.map((row) => ({ ...row, confirmed_X: 120, bridge_X: null }));
+    const plain = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, pre);
+    const model = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, inside);
+    expect(model.axis).toEqual(plain.axis);
+    expect(model.current).toEqual(plain.current);
+  });
+
+  it("an extra line above the axis extends it but a pinned current price keeps its placement", () => {
+    const above = pre.map((row) => ({ ...row, confirmed_X: 400 }));
+    const model = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, above);
+    expect(model.current.placement).toBe("high");
+    expect(model.axis.max).toBeGreaterThanOrEqual(400);
+    expect(model.current.plotted).toBe(model.axis.max);
+  });
+
+  it("a pinned current price that fits the extended axis is drawn at its real height (Black 30D legendary + White overlay)", () => {
+    // main range 86,970..185,642 (limit 234,978), current 244,490, White overlay max 218,757 -> axis 250K
+    const rows = [86970, 150000, 185642].map((expected, i) => ({ date: `d${i}`, expected, confirmed_WHITE: [150000, 218757, 200000][i] }));
+    const plain = buildPostModel({ columns: [col("post:0:0", 244490, true)], tiers: [] }, rows.map(({ confirmed_WHITE, ...r }) => r));
+    expect(plain.current.placement).toBe("high");
+    const model = buildPostModel({ columns: [col("post:0:0", 244490, true)], tiers: [] }, rows);
+    expect(model.axis.max).toBeGreaterThanOrEqual(244490);
+    expect(model.current.placement).toBe("in");
+    expect(model.current.plotted).toBe(244490);
+    expect(model.rows[0].postValue).toBe(244490);
+  });
+
+  it("a tier dot that fits the extended axis is kept, one that does not is dropped", () => {
+    const rows = [100, 150, 200].map((expected, i) => ({ date: `d${i}`, expected, confirmed_X: [150, 400, 300][i] }));
+    const model = buildPostModel({ columns: [col("post:0:0", 230, true)], tiers: [{ label: "+10%", value: 380 }, { label: "+30%", value: 9000 }] }, rows);
+    expect(model.tiers.map((tier) => tier.label)).toEqual(["+10%"]);
+  });
+
+  it("an extended axis that still does not reach the current price keeps it pinned", () => {
+    const rows = [100, 150, 200].map((expected, i) => ({ date: `d${i}`, expected, confirmed_X: [150, 400, 300][i] }));
+    const model = buildPostModel({ columns: [col("post:0:0", 9000, true)], tiers: [] }, rows);
+    expect(model.current.placement).toBe("high");
+    expect(model.current.plotted).toBe(model.axis.max);
+  });
+
+  it("rows without extra columns give exactly the same model as before", () => {
+    const a = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, pre);
+    expect(a.axis.max).toBeLessThanOrEqual(300);
+    expect(a.current.placement).toBe("high");
+  });
+});
+
 describe("buildPostRows", () => {
   it("one unique axis key per column; the period start is the row date", () => {
     const rows = buildPostRows([{ key: "post:0:0", periodIndex: 0, first: true, start: "S", value: 7 }, { key: "post:0:1", periodIndex: 0, first: false, start: "S", value: 7 }]);

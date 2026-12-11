@@ -679,16 +679,9 @@
       "currentUnavailable": "無法取得目前價格",
       "currentUnavailableHint": "取得來源價格失敗。不會以最後一筆歷史資料代替。",
       "currentAsOf": "截至 {{timestamp}}",
-      "updateCadence": "每日更新一次（約 JST 17:00）",
-      "dataAsOf": "資料截至 {{timestamp}}",
-      "periodAverage": "期間平均",
-      "periodHigh": "期間高點",
-      "periodLow": "期間低點",
-      "currentPosition": "目前位置",
       "percentileCheaperThan": "比此期間 {{percent}}% 的時間點便宜",
       "percentileLowest": "此期間最低價",
-      "percentileHighest": "此期間最高價",
-      "noConfirmedData": "此期間沒有已確認的資料"
+      "percentileHighest": "此期間最高價"
     },
     "now": {
       "title": "{{name}} ☆{{start}}→☆{{target}} 目前的期望強化費",
@@ -846,6 +839,18 @@
     },
     "statsScope": "下方的統計與熱力圖僅顯示 {{cube}}。",
     "whiteCubeNote": "White Cube 的價格歷史自 {{date}} 起開始記錄。",
-    "revampNote": "2026-12-10 強化改版之後的點為稀有(Rare)等級方塊的價格(垂直線標示改版位置;各等級價格即將支援)。"
+    "grade": {
+      "label": "潛在能力等級",
+      "rare": "Rare",
+      "epic": "Epic",
+      "unique": "Unique",
+      "legendary": "Legendary"
+    },
+    "nowTitle": "{{name}} 的 {{cube}}({{grade}})目前價格",
+    "legendPre": "改版前的價格({{cube}})",
+    "legendPost": "改版後目前的價格({{grade}})",
+    "tooltipPost": "{{date}}〜 改版後的價格",
+    "legendNow": "現在 {{value}}",
+    "noPreRevamp": "此方塊沒有 2026-12-10 改版之前的歷史。目前價格請見上方。"
   }
 }

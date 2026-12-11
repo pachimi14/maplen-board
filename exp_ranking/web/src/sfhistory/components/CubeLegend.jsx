@@ -1,5 +1,6 @@
 import { useTranslation } from "../../i18n/I18nContext.jsx";
 import { CUBE_TYPE_DISPLAY_NAMES, CUBE_TYPE_ORDER } from "../domain/cubeSeries.js";
+import { formatCompactNeso, formatExactNeso } from "../domain/format.js";
 
 /**
  * IMPL_PLAN_SH45: the legend row IS the comparison control now -- the
@@ -56,8 +57,16 @@ import { CUBE_TYPE_DISPLAY_NAMES, CUBE_TYPE_ORDER } from "../domain/cubeSeries.j
  * selected`, unchanged) -- 統括's own measurement showed that ONE property
  * WAS applying correctly (400 -> 700), so it is not what needed to move.
  */
-export default function CubeLegend({ mainCubeType, additionalCubeTypes, colorByType, onToggleAdditional }) {
+export default function CubeLegend({ mainCubeType, additionalCubeTypes, colorByType, onToggleAdditional, currentByType }) {
   const { t } = useTranslation();
+  // IMPL_PLAN_SH70: "今 {value}" beside a cube's name -- its current price at
+  // the selected grade (`currentByType`, omitted -> nothing, as before).
+  const nowLabel = (cubeType) => {
+    const value = currentByType?.[cubeType];
+    return typeof value === "number" ? (
+      <span className="sfh-cube-legend-now" title={formatExactNeso(value)}>{t("sfhistoryCube.legendNow", { value: formatCompactNeso(value) })}</span>
+    ) : null;
+  };
   const additionalOptions = CUBE_TYPE_ORDER.filter((cubeType) => cubeType !== mainCubeType);
   return (
     <div className="sfh-cube-legend" role="group" aria-label={t("sfhistoryCube.compare.label")}>
@@ -65,6 +74,7 @@ export default function CubeLegend({ mainCubeType, additionalCubeTypes, colorByT
         <span className="sfh-cube-swatch" style={{ backgroundColor: colorByType[mainCubeType] }} aria-hidden="true" />
         {CUBE_TYPE_DISPLAY_NAMES[mainCubeType]}
         <span className="sfh-cube-legend-badge">{t("sfhistoryCube.compare.mainBadge")}</span>
+        {nowLabel(mainCubeType)}
       </span>
       {additionalOptions.map((cubeType) => {
         const isOn = additionalCubeTypes.includes(cubeType);
@@ -84,6 +94,7 @@ export default function CubeLegend({ mainCubeType, additionalCubeTypes, colorByT
           >
             <span className="sfh-cube-swatch" style={{ backgroundColor: cubeColor }} aria-hidden="true" />
             {CUBE_TYPE_DISPLAY_NAMES[cubeType]}
+            {nowLabel(cubeType)}
           </button>
         );
       })}
