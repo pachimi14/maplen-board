@@ -204,3 +204,16 @@ export function resolveCubeColor(cubeType, themeDepth) {
   if (!pair) return null;
   return themeDepth === "deep" ? pair.deep : pair.light;
 }
+
+/**
+ * True when at least one row of `series` is at or after `iso` (an ISO UTC
+ * string). Used for the Cube tab's revamp note: from the 2026-12-10 revamp on,
+ * every cube point is a Rare-grade price, so the note must show whenever the
+ * visible period holds any such point -- even when it holds no earlier point
+ * (where the chart's vertical line is not drawn).
+ */
+export function hasPointsOnOrAfter(series, iso) {
+  const boundary = Date.parse(iso);
+  if (!Array.isArray(series) || !Number.isFinite(boundary)) return false;
+  return series.some((row) => Date.parse(row?.date) >= boundary);
+}

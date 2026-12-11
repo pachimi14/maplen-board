@@ -822,6 +822,6 @@
     },
     "statsScope": "The stats and heatmap below are for {{cube}} only.",
     "whiteCubeNote": "White Cube price history starts {{date}}.",
-    "revampNote": "The vertical line marks the 2026-12-10 enhancement revamp. After the line, prices are for the Rare potential grade (per-grade prices are coming)."
+    "revampNote": "Points from the 2026-12-10 enhancement revamp onward are prices for the Rare potential grade (the vertical line marks the revamp; per-grade prices are coming)."
   }
 }
