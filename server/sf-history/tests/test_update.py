@@ -448,3 +448,60 @@ def test_window_start_is_8h_before_last_saved_or_before_now_if_never_fetched(tmp
     assert update._window_start(conn, 1, 0, now=now) == aggregate.parse_iso_utc("2026-03-08T12:00:00Z")
     assert update._window_start(conn, 999, 0, now=now) == now - timedelta(hours=8)
     conn.close()
+
+
+def test_run_all_skip_cube_makes_no_cube_fetcher_and_no_cube_request(tmp_path: Path, monkeypatch) -> None:
+    """SH-76 criteria 1/2: --skip-cube never reaches run_cube_update (so no
+    CUBE Fetcher is built and no CUBE request is made); SF is unchanged."""
+    items_path = _write_items(tmp_path, _items_payload(2))
+    db_path = tmp_path / "x.sqlite"
+    now = datetime(2026, 3, 9, 0, 0, tzinfo=timezone.utc)
+
+    def must_not_run(**_kwargs):
+        raise AssertionError("run_cube_update must not be called with skip_cube=True")
+
+    def must_not_fetch(*_args, **_kwargs):
+        raise AssertionError("no CUBE request may be made with skip_cube=True")
+
+    _patch_real_fetcher_with_canned_200s(monkeypatch)
+    monkeypatch.setattr(update, "run_cube_update", must_not_run)
+    monkeypatch.setattr(update.fetcher_mod, "fetch_prospective_history_page", must_not_fetch)
+
+    created: list[int] = []
+    real_fetcher = update.fetcher_mod.Fetcher
+
+    class CountingFetcher(real_fetcher):
+        def __init__(self, *a, **k):
+            created.append(1)
+            super().__init__(*a, **k)
+
+    monkeypatch.setattr(update.fetcher_mod, "Fetcher", CountingFetcher)
+
+    combined = update.run_all(db_path=db_path, items_path=items_path, now=now, skip_cube=True)
+
+    assert len(created) == 1  # the SF Fetcher only
+    assert combined["sf"]["fetchedOk"] == 2 * 25
+    assert combined["sf"]["stopReason"] is None
+    assert combined["cube"] == {"skipped": True}
+    assert combined["cubeError"] is None
+    assert update._exit_code(combined) == 0
+
+
+def test_exit_code_with_skip_cube_is_2_when_sf_safety_net_fires(tmp_path: Path, monkeypatch) -> None:
+    items_path = _write_items(tmp_path, _items_payload(34))
+    db_path = tmp_path / "x.sqlite"
+    now = datetime(2026, 3, 9, 0, 0, tzinfo=timezone.utc)
+
+    _patch_real_fetcher_with_canned_200s(monkeypatch)
+
+    combined = update.run_all(db_path=db_path, items_path=items_path, now=now, max_requests=10, skip_cube=True)
+
+    assert combined["sf"]["stopReason"] is not None
+    assert update._exit_code(combined) == 2
+
+
+def test_exit_code_skipped_cube_is_not_a_failure_but_missing_cube_still_is() -> None:
+    sf_ok = {"stopReason": None}
+    assert update._exit_code({"sf": sf_ok, "cube": {"skipped": True}, "cubeError": None}) == 0
+    assert update._exit_code({"sf": sf_ok, "cube": None, "cubeError": "boom"}) == 3  # unchanged rule
+
