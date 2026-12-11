@@ -200,6 +200,22 @@ describe("buildPostModel with overlaid extra lines", () => {
     expect(model.low).toBe(100);
   });
 
+  it("an extra line inside the main axis changes nothing (axis, pinning and ratio basis stay the main line's)", () => {
+    const inside = pre.map((row) => ({ ...row, confirmed_X: 120, bridge_X: null }));
+    const plain = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, pre);
+    const model = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, inside);
+    expect(model.axis).toEqual(plain.axis);
+    expect(model.current).toEqual(plain.current);
+  });
+
+  it("an extra line above the axis extends it but a pinned current price keeps its placement", () => {
+    const above = pre.map((row) => ({ ...row, confirmed_X: 400 }));
+    const model = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, above);
+    expect(model.current.placement).toBe("high");
+    expect(model.axis.max).toBeGreaterThanOrEqual(400);
+    expect(model.current.plotted).toBe(model.axis.max);
+  });
+
   it("rows without extra columns give exactly the same model as before", () => {
     const a = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, pre);
     expect(a.axis.max).toBeLessThanOrEqual(300);

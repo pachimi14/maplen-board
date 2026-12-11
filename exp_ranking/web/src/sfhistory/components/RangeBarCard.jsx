@@ -2,7 +2,19 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "../../i18n/I18nContext.jsx";
 import { formatAxisDate, formatCompactNeso, formatExactNeso } from "../domain/format.js";
 import { buildRangeBar, placeAverageLabel } from "../domain/postRevamp.js";
-import { percentileText } from "./SummaryCards.jsx";
+import { describeCurrentPercentile } from "../domain/series.js";
+
+// IMPL_PLAN_SH15 §2: `describeCurrentPercentile` (domain/series.js) turns the
+// `currentPercentile` number into the "この期間の N% より安い" / "最も安い" /
+// "最も高い" wording; this only picks which of the three i18n keys to render.
+// (Moved here from SummaryCards.jsx by IMPL_PLAN_SH70, this card being its only user.)
+export function percentileText(t, percentile) {
+  const described = describeCurrentPercentile(percentile);
+  if (described == null) return "--";
+  if (described.kind === "lowest") return t("sfhistory.summary.percentileLowest");
+  if (described.kind === "highest") return t("sfhistory.summary.percentileHighest");
+  return t("sfhistory.summary.percentileCheaperThan", { percent: described.percent });
+}
 
 /**
  * IMPL_PLAN_SH75 §2-2: where today's price sits inside the pre-revamp period's

@@ -679,16 +679,9 @@
       "currentUnavailable": "Current price unavailable",
       "currentUnavailableHint": "Fetching the upstream price failed. We do not substitute the last historical value for it.",
       "currentAsOf": "As of {{timestamp}}",
-      "updateCadence": "Updated once a day (around 17:00 JST)",
-      "dataAsOf": "Data as of {{timestamp}}",
-      "periodAverage": "Period Average",
-      "periodHigh": "Period High",
-      "periodLow": "Period Low",
-      "currentPosition": "Current Position",
       "percentileCheaperThan": "Cheaper than {{percent}}% of this period",
       "percentileLowest": "The cheapest in this period",
-      "percentileHighest": "The most expensive in this period",
-      "noConfirmedData": "No confirmed data in this period"
+      "percentileHighest": "The most expensive in this period"
     },
     "now": {
       "title": "{{name}} ☆{{start}}→☆{{target}}: expected cost now",
@@ -846,6 +839,18 @@
     },
     "statsScope": "The stats and heatmap below are for {{cube}} only.",
     "whiteCubeNote": "White Cube price history starts {{date}}.",
-    "revampNote": "Points from the 2026-12-10 enhancement revamp onward are prices for the Rare potential grade (the vertical line marks the revamp; per-grade prices are coming)."
+    "grade": {
+      "label": "Potential grade",
+      "rare": "Rare",
+      "epic": "Epic",
+      "unique": "Unique",
+      "legendary": "Legendary"
+    },
+    "nowTitle": "{{name}}: {{cube}} ({{grade}}) price now",
+    "legendPre": "Price before the revamp ({{cube}})",
+    "legendPost": "Price now, after the revamp ({{grade}})",
+    "tooltipPost": "From {{date}} · price after the revamp",
+    "legendNow": "Now {{value}}",
+    "noPreRevamp": "This cube has no history from before the 2026-12-10 revamp. See the current price above."
   }
 }

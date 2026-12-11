@@ -117,9 +117,11 @@ export function buildPostModel(postRevamp, preRows) {
   const pre = preRows.map((row) => row.expected).filter(finiteNumber);
   if (!columns.length || !pre.length) return null;
   // IMPL_PLAN_SH70: overlaid extra lines (`confirmed_<key>` / `bridge_<key>`
-  // columns, only the Cube tab has them) must stay inside the fixed axis, so
-  // they widen the axis range; `low`/`high` (the "x times the pre-revamp
-  // high/low" ratio) stay the main line's own. No extra lines -> identical.
+  // columns, only the Cube tab has them) must not be clipped by the fixed axis.
+  // The axis, where the current price sits (in / pinned) and the "x times the
+  // pre-revamp high/low" ratio all come from the main line exactly as on the SF
+  // tab; the axis is only extended afterwards if an overlaid line leaves it.
+  // No extra lines -> identical.
   const overlay = [];
   for (const row of preRows) {
     for (const key of Object.keys(row)) {
@@ -131,11 +133,19 @@ export function buildPostModel(postRevamp, preRows) {
   const values = [...columnValues, ...tiers.map((tier) => tier.value)];
   const low = Math.min(...pre);
   const high = Math.max(...pre);
-  const axis = computeYAxis({
-    low: overlay.length ? Math.min(low, ...overlay) : low,
-    high: overlay.length ? Math.max(high, ...overlay) : high,
-    values,
-  });
+  const baseAxis = computeYAxis({ low, high, values });
+  let axis = baseAxis;
+  if (overlay.length) {
+    const overlayLow = Math.min(...overlay);
+    const overlayHigh = Math.max(...overlay);
+    if (overlayLow < baseAxis.min || overlayHigh > baseAxis.max) {
+      const inside = values.filter((_, index) => baseAxis.placement[index] === "in");
+      axis = {
+        ...computeYAxis({ low: Math.min(low, overlayLow), high: Math.max(high, overlayHigh), values: inside }),
+        placement: baseAxis.placement,
+      };
+    }
+  }
   const placementOf = new Map(columnValues.map((value, index) => [value, axis.placement[index]]));
   const plot = (value) => (placementOf.get(value) === "high" ? axis.max : placementOf.get(value) === "low" ? axis.min : value);
   const currentValue = columns[columns.length - 1].value;

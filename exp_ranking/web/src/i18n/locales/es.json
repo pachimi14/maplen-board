@@ -679,16 +679,9 @@
       "currentUnavailable": "Precio actual no disponible",
       "currentUnavailableHint": "No se pudo obtener el precio de origen. No se sustituye por el último valor histórico.",
       "currentAsOf": "A fecha de {{timestamp}}",
-      "updateCadence": "Se actualiza una vez al día (hacia las 17:00 JST)",
-      "dataAsOf": "Datos a fecha de {{timestamp}}",
-      "periodAverage": "Media del período",
-      "periodHigh": "Máximo del período",
-      "periodLow": "Mínimo del período",
-      "currentPosition": "Posición actual",
       "percentileCheaperThan": "Más barato que el {{percent}}% de este período",
       "percentileLowest": "El más barato de este período",
-      "percentileHighest": "El más caro de este período",
-      "noConfirmedData": "No hay datos confirmados en este período"
+      "percentileHighest": "El más caro de este período"
     },
     "now": {
       "title": "{{name}} ☆{{start}}→☆{{target}}: coste esperado ahora",
@@ -846,6 +839,18 @@
     },
     "statsScope": "Las estadísticas y el mapa de calor de abajo son solo para {{cube}}.",
     "whiteCubeNote": "El historial de precios de White Cube comienza el {{date}}.",
-    "revampNote": "Los puntos desde la renovación de la mejora del 2026-12-10 son precios del cubo de grado Raro (la línea vertical marca la renovación; los precios por grado llegarán próximamente)."
+    "grade": {
+      "label": "Grado de potencial",
+      "rare": "Raro",
+      "epic": "Épico",
+      "unique": "Único",
+      "legendary": "Legendario"
+    },
+    "nowTitle": "{{name}}: precio actual de {{cube}} ({{grade}})",
+    "legendPre": "Precio antes de la renovación ({{cube}})",
+    "legendPost": "Precio actual, tras la renovación ({{grade}})",
+    "tooltipPost": "Desde {{date}} · precio tras la renovación",
+    "legendNow": "Ahora {{value}}",
+    "noPreRevamp": "Este cubo no tiene historial anterior a la renovación del 2026-12-10. Consulta el precio actual arriba."
   }
 }
