@@ -44,6 +44,15 @@ function normalizeAliases(row) {
   return [{ itemId: row.itemId, itemName: row.itemName }];
 }
 
+/** IMPL_PLAN_SH66: the official item-group classification. Kept only when all
+ * three parts are non-empty strings; anything else is `null` (the equipment
+ * is then simply not offered in the set picker, search still finds it). */
+function normalizeGroup(group) {
+  const { equipLevelType, equipType, equipPartType } = group ?? {};
+  const ok = [equipLevelType, equipType, equipPartType].every((v) => typeof v === "string" && v);
+  return ok ? { equipLevelType, equipType, equipPartType } : null;
+}
+
 /** `/sf-history/equipment` -> the searchable equipment list (design §7:
  * representative itemId + display name + alias itemIds + data-derived
  * maxStar; IMPL_PLAN_SH9 §3: + per-alias display names). Items without a
@@ -65,6 +74,7 @@ export function normalizeEquipmentPayload(payload) {
           : [row.itemId],
         aliases: normalizeAliases({ ...row, itemName }),
         maxStar: row.maxStar,
+        group: normalizeGroup(row.group),
       };
     });
   return { ok: true, code: "ok", items };

@@ -654,6 +654,7 @@
     "equipment": {
       "label": "Equipment",
       "searchPlaceholder": "Search by item name or item ID",
+      "setLabel": "Set",
       "noMatch": "No matching equipment found",
       "maxStarBadge": "up to ☆{{maxStar}}",
       "loadError": "Could not load the equipment list. Please reload later."
@@ -687,6 +688,24 @@
       "percentileLowest": "The cheapest in this period",
       "percentileHighest": "The most expensive in this period",
       "noConfirmedData": "No confirmed data in this period"
+    },
+    "priceTable": {
+      "title": "Cost per star",
+      "star": "Star",
+      "price": "Price (NESO)"
+    },
+    "premium": {
+      "title": "Premium step",
+      "tierLower": "☆15–19",
+      "tierUpper": "☆20+",
+      "current": "Current",
+      "selectedExpected": "Expected cost at the selected steps",
+      "derivedNote": "Steps are derived from current prices (not an official display).",
+      "announcedNote": "+25% and +30% use the announced multipliers (not yet seen in actual prices).",
+      "unknown": "The premium step could not be determined, so per-step figures are not shown.",
+      "tableNote": "Showing prices at the selected steps.",
+      "baseLineLabel": "Expected cost at base price",
+      "baseLineNote": "The second line is the expected cost at base price (premium +0%)."
     },
     "chart": {
       "legendExpected": "Expected",
@@ -802,6 +821,7 @@
       "mainBadge": "Main"
     },
     "statsScope": "The stats and heatmap below are for {{cube}} only.",
-    "whiteCubeNote": "White Cube price history starts {{date}}."
+    "whiteCubeNote": "White Cube price history starts {{date}}.",
+    "revampNote": "Points from the 2026-12-10 enhancement revamp onward are prices for the Rare potential grade (the vertical line marks the revamp; per-grade prices are coming)."
   }
 }

@@ -654,6 +654,7 @@
     "equipment": {
       "label": "Trang bị",
       "searchPlaceholder": "Tìm theo tên vật phẩm hoặc Item ID",
+      "setLabel": "Bộ",
       "noMatch": "Không tìm thấy trang bị phù hợp",
       "maxStarBadge": "tối đa ☆{{maxStar}}",
       "loadError": "Không thể tải danh sách trang bị. Vui lòng tải lại sau."
@@ -687,6 +688,24 @@
       "percentileLowest": "Rẻ nhất trong kỳ này",
       "percentileHighest": "Đắt nhất trong kỳ này",
       "noConfirmedData": "Không có dữ liệu đã xác nhận trong kỳ này"
+    },
+    "priceTable": {
+      "title": "Chi phí mỗi sao",
+      "star": "Sao",
+      "price": "Giá (NESO)"
+    },
+    "premium": {
+      "title": "Bậc premium",
+      "tierLower": "☆15–19",
+      "tierUpper": "☆20+",
+      "current": "Hiện tại",
+      "selectedExpected": "Kỳ vọng ở các bậc đã chọn",
+      "derivedNote": "Các bậc được suy ra từ giá hiện tại (không phải hiển thị chính thức).",
+      "announcedNote": "+25% và +30% dùng hệ số đã công bố (chưa thấy trong giá thực tế).",
+      "unknown": "Không xác định được bậc premium nên không hiển thị số liệu theo bậc.",
+      "tableNote": "Đang hiển thị giá ở các bậc đã chọn.",
+      "baseLineLabel": "Kỳ vọng ở giá gốc",
+      "baseLineNote": "Đường thứ hai là kỳ vọng ở giá gốc (premium +0%)."
     },
     "chart": {
       "legendExpected": "Kỳ vọng",
@@ -802,6 +821,7 @@
       "mainBadge": "Chính"
     },
     "statsScope": "Số liệu và bản đồ nhiệt bên dưới chỉ dành cho {{cube}}.",
-    "whiteCubeNote": "Lịch sử giá White Cube bắt đầu từ {{date}}."
+    "whiteCubeNote": "Lịch sử giá White Cube bắt đầu từ {{date}}.",
+    "revampNote": "Các điểm từ đợt đại tu cường hóa ngày 2026-12-10 trở đi là giá của cube bậc Rare (đường dọc đánh dấu đợt đại tu; giá theo từng bậc sẽ sớm có)."
   }
 }

@@ -30,7 +30,8 @@
           "itemId": 1003720,
           "itemName": "Chaos Von Bon Helmet"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_138_TO_149", "equipType": "NORMAL", "equipPartType": "CAP"}
     },
     {
       "itemId": 1003797,
@@ -64,7 +65,8 @@
           "itemId": 1003801,
           "itemName": "Royal Wanderer Hat"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_150_TO_159", "equipType": "BOSS_ROOT_ABYSS_SET", "equipPartType": "CAP"}
     },
     {
       "itemId": 1012757,
@@ -78,7 +80,8 @@
           "itemId": 1012757,
           "itemName": "Twilight Mark"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_138_TO_149", "equipType": "NORMAL_TWILIGHT_MARK", "equipPartType": "FOREHEAD"}
     },
     {
       "itemId": 1022232,
@@ -92,7 +95,8 @@
           "itemId": 1022232,
           "itemName": "Black Bean Mark"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_128_TO_137", "equipType": "BOSS_BOSS_ACCESSORY_SET", "equipPartType": "EYE_ACC"}
     },
     {
       "itemId": 1022277,
@@ -106,7 +110,8 @@
           "itemId": 1022277,
           "itemName": "Papulatus Mark"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_138_TO_149", "equipType": "BOSS_BOSS_ACCESSORY_SET", "equipPartType": "EYE_ACC"}
     },
     {
       "itemId": 1032241,
@@ -125,7 +130,8 @@
           "itemId": 1032241,
           "itemName": "Dea Sidus Earring"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_128_TO_137", "equipType": "BOSS_BOSS_ACCESSORY_SET", "equipPartType": "EAR_ACC"}
     },
     {
       "itemId": 1042257,
@@ -184,7 +190,8 @@
           "itemId": 1062169,
           "itemName": "Trixter Wanderer Pants"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_150_TO_159", "equipType": "BOSS_ROOT_ABYSS_SET", "equipPartType": "CLOTHES"}
     },
     {
       "itemId": 1072485,
@@ -218,7 +225,8 @@
           "itemId": 1072489,
           "itemName": "Shark Tooth Skipper Boots"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_138_TO_149", "equipType": "BOSS_CYGNUS_SET", "equipPartType": "SHOES"}
     },
     {
       "itemId": 1072972,
@@ -252,7 +260,8 @@
           "itemId": 1072976,
           "itemName": "Royal Von Leon Skipper Boots"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_128_TO_137", "equipType": "BOSS_ROYAL_VON_LEON_SET", "equipPartType": "SHOES"}
     },
     {
       "itemId": 1073035,
@@ -286,7 +295,8 @@
           "itemId": 1073035,
           "itemName": "AbsoLab Pirate Shoes"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_160_TO_169", "equipType": "BOSS_ABSOLAB_SET", "equipPartType": "SHOES"}
     },
     {
       "itemId": 1073160,
@@ -320,7 +330,8 @@
           "itemId": 1073162,
           "itemName": "Arcane Umbra Pirate Shoes"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_200_TO_209", "equipType": "BOSS_ARCANE_UMBRA_SET", "equipPartType": "SHOES"}
     },
     {
       "itemId": 1082297,
@@ -354,7 +365,8 @@
           "itemId": 1082299,
           "itemName": "Shark Tooth Skipper Gloves"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_138_TO_149", "equipType": "BOSS_CYGNUS_SET", "equipPartType": "GLOVES"}
     },
     {
       "itemId": 1082613,
@@ -388,7 +400,8 @@
           "itemId": 1082617,
           "itemName": "Royal Von Leon Skipper Hands"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_128_TO_137", "equipType": "BOSS_ROYAL_VON_LEON_SET", "equipPartType": "GLOVES"}
     },
     {
       "itemId": 1082637,
@@ -422,7 +435,8 @@
           "itemId": 1082640,
           "itemName": "AbsoLab Pirate Gloves"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_160_TO_169", "equipType": "BOSS_ABSOLAB_SET", "equipPartType": "GLOVES"}
     },
     {
       "itemId": 1082698,
@@ -456,7 +470,8 @@
           "itemId": 1082699,
           "itemName": "Arcane Umbra Pirate Gloves"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_200_TO_209", "equipType": "BOSS_ARCANE_UMBRA_SET", "equipPartType": "GLOVES"}
     },
     {
       "itemId": 1102276,
@@ -490,7 +505,8 @@
           "itemId": 1102279,
           "itemName": "Shark Tooth Skipper Cape"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_138_TO_149", "equipType": "BOSS_CYGNUS_SET", "equipPartType": "CAPE"}
     },
     {
       "itemId": 1102713,
@@ -524,7 +540,8 @@
           "itemId": 1102717,
           "itemName": "Royal Von Leon Skipper Cape"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_128_TO_137", "equipType": "BOSS_ROYAL_VON_LEON_SET", "equipPartType": "CAPE"}
     },
     {
       "itemId": 1102775,
@@ -558,7 +575,8 @@
           "itemId": 1102797,
           "itemName": "AbsoLab Pirate Cape"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_160_TO_169", "equipType": "BOSS_ABSOLAB_SET", "equipPartType": "CAPE"}
     },
     {
       "itemId": 1102940,
@@ -592,7 +610,8 @@
           "itemId": 1102944,
           "itemName": "Arcane Umbra Pirate Cape"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_200_TO_209", "equipType": "BOSS_ARCANE_UMBRA_SET", "equipPartType": "CAPE"}
     },
     {
       "itemId": 1113313,
@@ -606,7 +625,8 @@
           "itemId": 1113313,
           "itemName": "Guardian Angel Ring"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_160_TO_169", "equipType": "BOSS_BOSS_ACCESSORY_SET", "equipPartType": "RING"}
     },
     {
       "itemId": 1122150,
@@ -620,7 +640,8 @@
           "itemId": 1122150,
           "itemName": "Dominator Pendant"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_138_TO_149", "equipType": "BOSS_BOSS_ACCESSORY_SET", "equipPartType": "PENDANT"}
     },
     {
       "itemId": 1132272,
@@ -634,7 +655,8 @@
           "itemId": 1132272,
           "itemName": "Golden Clover Belt"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_138_TO_149", "equipType": "BOSS_BOSS_ACCESSORY_SET", "equipPartType": "BELT"}
     },
     {
       "itemId": 1152108,
@@ -668,7 +690,8 @@
           "itemId": 1152113,
           "itemName": "Shark Tooth Skipper Shoulder"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_138_TO_149", "equipType": "BOSS_CYGNUS_SET", "equipPartType": "SHOULDER"}
     },
     {
       "itemId": 1152176,
@@ -702,7 +725,8 @@
           "itemId": 1152179,
           "itemName": "AbsoLab Pirate Shoulder"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_160_TO_169", "equipType": "BOSS_ABSOLAB_SET", "equipPartType": "SHOULDER"}
     },
     {
       "itemId": 1212102,
@@ -821,7 +845,8 @@
           "itemId": 1592013,
           "itemName": "Royal Von Leon Ancient Bow"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_128_TO_137", "equipType": "BOSS_ROYAL_VON_LEON_SET", "equipPartType": "WEAPON"}
     },
     {
       "itemId": 1212115,
@@ -945,7 +970,8 @@
           "itemId": 1592019,
           "itemName": "AbsoLab Ancient Bow"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_160_TO_169", "equipType": "BOSS_ABSOLAB_SET", "equipPartType": "WEAPON"}
     },
     {
       "itemId": 1332225,
@@ -1069,7 +1095,8 @@
           "itemId": 1592018,
           "itemName": "Fafnir Ancient Bow"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_150_TO_159", "equipType": "BOSS_ROOT_ABYSS_SET", "equipPartType": "WEAPON"}
     },
     {
       "itemId": 1382265,
@@ -1193,7 +1220,8 @@
           "itemId": 1592020,
           "itemName": "Arcane Umbra Ancient Bow"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_200_TO_209", "equipType": "BOSS_ARCANE_UMBRA_SET", "equipPartType": "WEAPON"}
     },
     {
       "itemId": 1012632,
@@ -1207,7 +1235,8 @@
           "itemId": 1012632,
           "itemName": "Berserked"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_160_TO_169", "equipType": "BOSS_PITCHED_BOSS_SET", "equipPartType": "FOREHEAD"}
     },
     {
       "itemId": 1022278,
@@ -1221,7 +1250,8 @@
           "itemId": 1022278,
           "itemName": "Magic Eyepatch"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_160_TO_169", "equipType": "BOSS_PITCHED_BOSS_SET", "equipPartType": "EYE_ACC"}
     },
     {
       "itemId": 1132308,
@@ -1235,7 +1265,8 @@
           "itemId": 1132308,
           "itemName": "Dreamy Belt"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_200_TO_209", "equipType": "BOSS_PITCHED_BOSS_SET", "equipPartType": "BELT"}
     },
     {
       "itemId": 1004811,
@@ -1269,7 +1300,8 @@
           "itemId": 1004812,
           "itemName": "Arcane Umbra Pirate Hat"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_200_TO_209", "equipType": "BOSS_ARCANE_UMBRA_SET", "equipPartType": "CAP"}
     },
     {
       "itemId": 1053064,
@@ -1303,7 +1335,8 @@
           "itemId": 1053067,
           "itemName": "Arcane Umbra Pirate Suit"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_200_TO_209", "equipType": "BOSS_ARCANE_UMBRA_SET", "equipPartType": "CLOTHES"}
     },
     {
       "itemId": 1152199,
@@ -1337,7 +1370,68 @@
           "itemId": 1152200,
           "itemName": "Arcane Umbra Pirate Shoulder"
         }
-      ]
+      ],
+      "group": {"equipLevelType": "RANGE_200_TO_209", "equipType": "BOSS_ARCANE_UMBRA_SET", "equipPartType": "SHOULDER"}
+    },
+    {
+      "itemId": 1032330,
+      "itemName": "Estella Earrings",
+      "aliasItemIds": [
+        1032330
+      ],
+      "maxStar": 22,
+      "aliases": [
+        {
+          "itemId": 1032330,
+          "itemName": "Estella Earrings"
+        }
+      ],
+      "group": {"equipLevelType": "RANGE_160_TO_169", "equipType": "NORMAL_TWILIGHT_MARK", "equipPartType": "EAR_ACC"}
+    },
+    {
+      "itemId": 1113306,
+      "itemName": "Endless Terror",
+      "aliasItemIds": [
+        1113306
+      ],
+      "maxStar": 22,
+      "aliases": [
+        {
+          "itemId": 1113306,
+          "itemName": "Endless Terror"
+        }
+      ],
+      "group": {"equipLevelType": "RANGE_200_TO_209", "equipType": "BOSS_PITCHED_BOSS_SET", "equipPartType": "RING"}
+    },
+    {
+      "itemId": 1122430,
+      "itemName": "Source of Suffering",
+      "aliasItemIds": [
+        1122430
+      ],
+      "maxStar": 22,
+      "aliases": [
+        {
+          "itemId": 1122430,
+          "itemName": "Source of Suffering"
+        }
+      ],
+      "group": {"equipLevelType": "RANGE_160_TO_169", "equipType": "BOSS_PITCHED_BOSS_SET", "equipPartType": "PENDANT"}
+    },
+    {
+      "itemId": 1122443,
+      "itemName": "Daybreak Pendant",
+      "aliasItemIds": [
+        1122443
+      ],
+      "maxStar": 22,
+      "aliases": [
+        {
+          "itemId": 1122443,
+          "itemName": "Daybreak Pendant"
+        }
+      ],
+      "group": {"equipLevelType": "RANGE_138_TO_149", "equipType": "NORMAL_TWILIGHT_MARK", "equipPartType": "PENDANT"}
     }
   ]
 }

@@ -12,7 +12,7 @@ Every step below is for the user.
 
 > **WARNING: never run `scripts/gen_item_list.py` on this PC.** The 3 discovery-derived items
 > (1004811 / 1053064 / 1152199) exist only in the VPS `sf_discovery_monitored_groups`, so regenerating here
-> shrinks the item list from 34 to 31 and the fetch of those 3 silently stops. Use the committed snapshot of
+> shrinks the item list from 38 to 31 and the fetch of those 3 silently stops. Use the committed snapshot of
 > `data/sf_history_items.json` (plan section 1 "do not touch" also covers it).
 
 ## 0. One-time: build the local DB (real network, ~884 requests, <= 40 min)
@@ -33,10 +33,10 @@ section 7). If any OTHER test fails, that is a real anomaly: report it.
 This also fills the gap since 2026-11-18. Check the gap is gone (expect 0 rows):
 
 ```
-sqlite3 data\sf_price_history.sqlite "SELECT price_at, COUNT(*) AS combos FROM sf_price_history_hourly WHERE price_at >= '2026-11-18T15:00:00Z' GROUP BY price_at HAVING combos <> 736;"
+sqlite3 data\sf_price_history.sqlite "SELECT price_at, COUNT(*) AS combos FROM sf_price_history_hourly WHERE price_at >= '2026-11-18T15:00:00Z' GROUP BY price_at HAVING combos <> 824;"
 ```
 
-736 = 34 items x 22 upgrades - 12 combos (6 items with maxStar=20 x upgrade 20,21, which return zero rows with HTTP 200). Do not use 748.
+824 = 38 items x 22 upgrades - 12 combos (6 items with maxStar=20 x upgrade 20,21, which return zero rows with HTTP 200). Do not use 836.
 
 ## 1. One-time: dedicated transfer key (user only; never commit a private key)
 

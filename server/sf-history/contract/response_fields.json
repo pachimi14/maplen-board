@@ -15,9 +15,9 @@
     "point": ["date", "cubes", "provisional", "closed", "asOf"]
   },
   "equipment": {
-    "$comment": "GET /sf-history/equipment. `root` and `item` are both always fully present (no optional keys on this endpoint).",
+    "$comment": "GET /sf-history/equipment. `root` and `item` are both always fully present (no optional keys on this endpoint). IMPL_PLAN_SH66: `item.group` is {equipLevelType, equipType, equipPartType} or null.",
     "root": ["generatedAt", "excluded", "items"],
-    "item": ["itemId", "itemName", "aliasItemIds", "maxStar", "aliases"]
+    "item": ["itemId", "itemName", "aliasItemIds", "maxStar", "aliases", "group"]
   },
   "discoveryEquipment": {
     "$comment": "IMPL_PLAN_SH32 -- GET /sf-history/discovery/equipment. `root` and `item` are both always fully present. IMPL_PLAN_SH33 follow-up: `isActive` added -- an inactive item (all bands settled) is still listed for SF_HISTORY_DISCOVERY_RECENT_DAYS days, this is how a caller tells the two cases apart.",

@@ -4,19 +4,26 @@ import { useTranslation } from "../i18n/I18nContext.jsx";
 import { useDashboardStore } from "../taskManager/storage/useDashboardStore.js";
 import { setDashboardThemeColor, setDashboardThemeDepth } from "../taskManager/domain/dashboardModel.js";
 import { sfHistorySource } from "./integrations/sfHistorySource.js";
-import { DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, selectInitialItem } from "./domain/series.js";
+import { computeCurrentExpected, DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, selectInitialItem } from "./domain/series.js";
 import { buildScreenModel, isRangeReady } from "./domain/viewModel.js";
-import { formatBandRange, formatFormingBandRanges, formatTooltipDate, groupFilledBands } from "./domain/format.js";
+import { detectPremiumSteps, swapPremiumPrices } from "./domain/premium.js";
+import { reconcilePremiumPick } from "./domain/premiumPick.js";
+import { formatBandRange, formatFormingBandRanges, formatTimestamp, formatTooltipDate, groupFilledBands } from "./domain/format.js";
 import { guessPrefetchItemId, resolveCarriedSelection } from "./domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "./selectionStore.js";
 import SfHistoryTabs from "./SfHistoryTabs.jsx";
 import EquipmentSelector from "./components/EquipmentSelector.jsx";
+import EquipmentSetPicker from "./components/EquipmentSetPicker.jsx";
 import StarRangeSelector from "./components/StarRangeSelector.jsx";
 import PeriodTabs from "./components/PeriodTabs.jsx";
 import SfHistoryChart from "./components/SfHistoryChart.jsx";
 import { REVAMP_AT } from "./starforceRevamp.js";
 import SummaryCards from "./components/SummaryCards.jsx";
+import StepPriceTable from "./components/StepPriceTable.jsx";
+import PremiumPanel from "./components/PremiumPanel.jsx";
 import "./sfhistory.css";
+
+const BASE_LINE_COLOR = "#a78bfa";
 
 /**
  * `#/starforce` (IMPL_PLAN_SH5 §0/§2): pick a piece of gear and a star
@@ -199,7 +206,7 @@ export default function SfHistoryRoot() {
   // IMPL_PLAN_SH29 §4: `fullSeries` is no longer read here -- WeekdayHeatmap
   // now takes `periodSeries` (see below) -- `buildScreenModel` still returns
   // it (viewModel.js untouched; other future call sites may still want it).
-  const { periodSeries, stats, currentExpected, percentile, filledBands } = useMemo(
+  const { periodSeries, stats, currentExpected, percentile, filledBands, baseSeries, baseLineVisible } = useMemo(
     () => buildScreenModel({ range, period, pricesState, latestState }),
     [range, period, pricesState, latestState],
   );
@@ -234,6 +241,45 @@ export default function SfHistoryRoot() {
     });
   }, [filledBands, t, language]);
 
+  // IMPL_PLAN_SH67 §4-1: premium steps are derived from the current prices.
+  // The selection is screen-only state tagged with the context it was made
+  // in (item, range, current steps). When that context changes the pick is
+  // dropped (render-phase adjustment below, `reconcilePremiumPick`), so
+  // returning to an earlier context starts from the current steps again.
+  const premiumSteps = useMemo(
+    () => (latestState.status === "ready" ? detectPremiumSteps(latestState.prices) : null),
+    [latestState],
+  );
+  const [premiumPick, setPremiumPick] = useState(null); // { key, lower, upper }
+  // IMPL_PLAN_SH67 §4-3: base-price line, drawn only when it differs from the
+  // main line somewhere in view. Violet: distinct from the main cyan, the
+  // average amber and the revamp marker pink.
+  const baseLineExtra = useMemo(
+    () => (baseLineVisible
+      ? [{ key: "basePrice", series: baseSeries, color: BASE_LINE_COLOR, strokeWidth: 1.5, tooltipLabel: t("sfhistory.premium.baseLineLabel") }]
+      : undefined),
+    [baseLineVisible, baseSeries, t],
+  );
+  const premiumKey = isRangeReady(range) && premiumSteps
+    ? `${selectedItemId}|${range.startStar}|${range.targetStar}|${premiumSteps.lower}|${premiumSteps.upper}`
+    : null;
+  const keptPremiumPick = reconcilePremiumPick(premiumPick, premiumKey);
+  if (keptPremiumPick !== premiumPick) setPremiumPick(keptPremiumPick);
+  const premiumSelected = premiumSteps && premiumPick && premiumPick.key === premiumKey
+    ? { lower: premiumPick.lower, upper: premiumPick.upper }
+    : premiumSteps && { lower: premiumSteps.lower, upper: premiumSteps.upper };
+  const premiumChanged = Boolean(premiumSteps) && premiumSteps.lower != null && (
+    premiumSelected.lower !== premiumSteps.lower || premiumSelected.upper !== premiumSteps.upper
+  );
+  const showPremiumPanel = premiumSteps != null && isRangeReady(range) && range.targetStar >= 16;
+  const premiumPrices = premiumChanged ? swapPremiumPrices(latestState.prices, premiumSteps, premiumSelected) : null;
+  const premiumUpperNeeded = isRangeReady(range) && range.targetStar > 20 && premiumSteps?.hasUpper;
+  const premiumExpected = showPremiumPanel && premiumSteps.lower != null && !(premiumUpperNeeded && premiumSteps.upper == null)
+    ? (premiumChanged
+      ? computeCurrentExpected(premiumPrices, range.startStar, range.targetStar, { revamp: true })
+      : currentExpected)
+    : null;
+
   return (
     <div className="site-theme sfh-root min-h-screen">
       <SiteHeader active="sfhistory" theme={theme} onThemeChange={handleThemeChange} />
@@ -258,6 +304,11 @@ export default function SfHistoryRoot() {
           <p className="text-sm text-amber-400">{t("sfhistory.equipment.loadError")}</p>
         ) : selectedItem && isRangeReady(range) ? (
           <>
+            <EquipmentSetPicker
+              items={equipmentState.items}
+              selectedItemId={selectedItemId}
+              onSelect={handleSelectEquipment}
+            />
             <div className="flex flex-wrap items-end gap-6">
               <div className="flex flex-col gap-2">
                 <EquipmentSelector
@@ -311,6 +362,16 @@ export default function SfHistoryRoot() {
               percentile={percentile}
             />
 
+            {showPremiumPanel ? (
+              <PremiumPanel
+                steps={premiumSteps}
+                selected={premiumSelected}
+                targetStar={range.targetStar}
+                selectedExpected={premiumExpected}
+                onChange={(next) => setPremiumPick({ key: premiumKey, lower: next.lower, upper: next.upper })}
+              />
+            ) : null}
+
             <div className="sfh-summary-card">
               {pricesState.status === "error" ? (
                 <p className="py-8 text-center text-sm text-amber-400">{t("sfhistory.chart.loadError")}</p>
@@ -328,7 +389,38 @@ export default function SfHistoryRoot() {
                 // file changes -- `filledBands` was already computed here
                 // (used by `filledBandNotes` two lines above) and was
                 // simply never threaded down to the chart before this.
-                <SfHistoryChart series={periodSeries} average={stats.average} filledBands={filledBands} revampAt={REVAMP_AT} />
+                <>
+                  <SfHistoryChart series={periodSeries} average={stats.average} filledBands={filledBands} revampAt={REVAMP_AT} extraSeries={baseLineExtra} />
+                  {baseLineVisible ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.premium.baseLineNote")}</p> : null}
+                </>
+              )}
+            </div>
+
+            {/* IMPL_PLAN_SH63 D5: per-star price table below the chart. Reads the
+                same `latestState` the current-value card uses (no extra request);
+                while it is not ready the existing loading / unavailable strings
+                stand in. */}
+            <div className="sfh-summary-card">
+              <h2 className="text-sm font-semibold text-slate-200">{t("sfhistory.priceTable.title")}</h2>
+              {latestState.status === "ready" ? (
+                <>
+                  {typeof latestState.latestUpdatedAt === "string" ? (
+                    <p className="mt-0.5 mb-2 text-xs text-slate-500">
+                      {t("sfhistory.summary.currentAsOf", {
+                        timestamp: formatTimestamp(latestState.latestUpdatedAt, { locale: language }),
+                      })}
+                    </p>
+                  ) : null}
+                  <StepPriceTable
+                    prices={premiumChanged ? premiumPrices : latestState.prices}
+                    maxStar={selectedItem.maxStar}
+                    note={premiumChanged ? t("sfhistory.premium.tableNote") : undefined}
+                  />
+                </>
+              ) : latestState.status === "error" ? (
+                <p className="py-4 text-center text-sm text-amber-400">{t("sfhistory.summary.currentUnavailable")}</p>
+              ) : (
+                <p className="py-4 text-center text-sm text-slate-500">{t("sfhistory.loading")}</p>
               )}
             </div>
 

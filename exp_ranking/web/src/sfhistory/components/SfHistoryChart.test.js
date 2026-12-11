@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extraTooltipPoint, mergeExtraSeriesColumns } from "./SfHistoryChart.jsx";
+import { extraTooltipPoint, mergeExtraSeriesColumns, shouldShowRevampLegend } from "./SfHistoryChart.jsx";
 
 // IMPL_PLAN_SH44 §2-2/(j): unit coverage for the one new piece of logic
 // this plan adds to the shared chart component -- everything else
@@ -124,5 +124,18 @@ describe("tooltip columns for a series with tooltipLabel (SH-56)", () => {
     ]);
     expect(point.label).toBe("A");
     expect(point.expected).toBe(1000);
+  });
+});
+
+describe("shouldShowRevampLegend", () => {
+  const row = { date: "2026-12-10T00:00:00Z" };
+  it("shows by default when a boundary row exists (SF tab unchanged)", () => {
+    expect(shouldShowRevampLegend(row)).toBe(true);
+  });
+  it("is hidden when revampLegend is false (Cube tab)", () => {
+    expect(shouldShowRevampLegend(row, false)).toBe(false);
+  });
+  it("is hidden when there is no boundary row", () => {
+    expect(shouldShowRevampLegend(null)).toBe(false);
   });
 });

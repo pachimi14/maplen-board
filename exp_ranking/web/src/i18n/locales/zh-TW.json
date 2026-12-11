@@ -654,6 +654,7 @@
     "equipment": {
       "label": "裝備",
       "searchPlaceholder": "以裝備名稱或 Item ID 搜尋",
+      "setLabel": "套裝",
       "noMatch": "找不到符合的裝備",
       "maxStarBadge": "最高 ☆{{maxStar}}",
       "loadError": "無法取得裝備清單，請稍後再重新整理。"
@@ -687,6 +688,24 @@
       "percentileLowest": "此期間最低價",
       "percentileHighest": "此期間最高價",
       "noConfirmedData": "此期間沒有已確認的資料"
+    },
+    "priceTable": {
+      "title": "每一星的強化費用",
+      "star": "星",
+      "price": "價格 (NESO)"
+    },
+    "premium": {
+      "title": "溢價階段",
+      "tierLower": "☆15–19",
+      "tierUpper": "☆20+",
+      "current": "目前",
+      "selectedExpected": "所選階段的期望值",
+      "derivedNote": "階段是根據目前價格推算的(非官方顯示)。",
+      "announcedNote": "+25%、+30% 採用公告的倍率(尚未在實際價格中確認)。",
+      "unknown": "無法判定溢價階段,因此不顯示各階段的數字。",
+      "tableNote": "顯示所選階段的價格。",
+      "baseLineLabel": "基本價格的期望值",
+      "baseLineNote": "第二條線是基本價格(溢價 +0%)的期望值。"
     },
     "chart": {
       "legendExpected": "期望值",
@@ -802,6 +821,7 @@
       "mainBadge": "主要"
     },
     "statsScope": "下方的統計與熱力圖僅顯示 {{cube}}。",
-    "whiteCubeNote": "White Cube 的價格歷史自 {{date}} 起開始記錄。"
+    "whiteCubeNote": "White Cube 的價格歷史自 {{date}} 起開始記錄。",
+    "revampNote": "2026-12-10 強化改版之後的點為稀有(Rare)等級方塊的價格(垂直線標示改版位置;各等級價格即將支援)。"
   }
 }

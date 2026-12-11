@@ -7,6 +7,7 @@ import {
   carryAdditionalCubeTypes,
   currentCubeValue,
   cubeTypeIndex,
+  hasPointsOnOrAfter,
   resolveCubeColor,
 } from "./cubeSeries.js";
 import { computeStats, currentPercentile, sliceByPeriod, withDeltas } from "./series.js";
@@ -277,5 +278,19 @@ describe("carryAdditionalCubeTypes (k)", () => {
   it("always returns entries in CUBE_TYPE_ORDER's own fixed order, not selection/click order", () => {
     const result = carryAdditionalCubeTypes("WHITE_ADDITIONAL", ["ADDITIONAL", "RED"], "BLACK");
     expect(result).toEqual(["RED", "ADDITIONAL", "WHITE_ADDITIONAL"]);
+  });
+});
+
+describe("hasPointsOnOrAfter", () => {
+  const AT = "2026-12-10T00:00:00Z";
+  it("true when any point is at or after the boundary (even if all are)", () => {
+    expect(hasPointsOnOrAfter([{ date: "2026-12-09T20:00:00Z" }, { date: "2026-12-10T00:00:00Z" }], AT)).toBe(true);
+    expect(hasPointsOnOrAfter([{ date: "2026-12-18T00:00:00Z" }], AT)).toBe(true);
+  });
+  it("false when every point is before the boundary", () => {
+    expect(hasPointsOnOrAfter([{ date: "2026-12-09T20:00:00Z" }], AT)).toBe(false);
+  });
+  it("false for an empty series", () => {
+    expect(hasPointsOnOrAfter([], AT)).toBe(false);
   });
 });

@@ -654,6 +654,7 @@
     "equipment": {
       "label": "Equipo",
       "searchPlaceholder": "Buscar por nombre de objeto o ID",
+      "setLabel": "Set",
       "noMatch": "No se encontró ningún equipo coincidente",
       "maxStarBadge": "hasta ☆{{maxStar}}",
       "loadError": "No se pudo cargar la lista de equipo. Vuelve a intentarlo más tarde."
@@ -687,6 +688,24 @@
       "percentileLowest": "El más barato de este período",
       "percentileHighest": "El más caro de este período",
       "noConfirmedData": "No hay datos confirmados en este período"
+    },
+    "priceTable": {
+      "title": "Coste por estrella",
+      "star": "Estrella",
+      "price": "Precio (NESO)"
+    },
+    "premium": {
+      "title": "Nivel premium",
+      "tierLower": "☆15–19",
+      "tierUpper": "☆20+",
+      "current": "Actual",
+      "selectedExpected": "Coste esperado con los niveles elegidos",
+      "derivedNote": "Los niveles se deducen de los precios actuales (no es un dato oficial).",
+      "announcedNote": "+25% y +30% usan los multiplicadores anunciados (aún no vistos en precios reales).",
+      "unknown": "No se pudo determinar el nivel premium, por lo que no se muestran las cifras por nivel.",
+      "tableNote": "Mostrando los precios con los niveles elegidos.",
+      "baseLineLabel": "Esperado a precio base",
+      "baseLineNote": "La segunda línea es el coste esperado a precio base (premium +0%)."
     },
     "chart": {
       "legendExpected": "Esperado",
@@ -802,6 +821,7 @@
       "mainBadge": "Principal"
     },
     "statsScope": "Las estadísticas y el mapa de calor de abajo son solo para {{cube}}.",
-    "whiteCubeNote": "El historial de precios de White Cube comienza el {{date}}."
+    "whiteCubeNote": "El historial de precios de White Cube comienza el {{date}}.",
+    "revampNote": "Los puntos desde la renovación de la mejora del 2026-12-10 son precios del cubo de grado Raro (la línea vertical marca la renovación; los precios por grado llegarán próximamente)."
   }
 }
