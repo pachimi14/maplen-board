@@ -190,3 +190,47 @@ describe("IMPL_PLAN_SH37 §7(a) ★: Hat 0->22 across the fixture's real leading
     expect(star19).toEqual({ upgrade: 18, untilDate: "2026-08-20T00:00:00Z" });
   });
 });
+
+// IMPL_PLAN_SH71 §3-1: a band whose first real point is at/after the
+// revamp (itemUpgrade 22-24, public history starts 2026-12-10) must NOT be
+// filled with 1e-6 -- that would price old-rule ☆23+ at ~0.
+describe("fillLeadingPriceGaps: bands first priced at the revamp stay null (SH-71)", () => {
+  it("leaves the leading nulls of a band whose first real point is >= REVAMP_AT as null", () => {
+    const points = [
+      { date: "2026-12-09T00:00:00Z", prices: [10, null, 30] },
+      { date: "2026-12-09T04:00:00Z", prices: [10, null, 30] },
+      { date: "2026-12-10T00:00:00Z", prices: [10, 20, 30] },
+      { date: "2026-12-10T04:00:00Z", prices: [11, 21, 31] },
+    ];
+    const { points: out, filledBands } = fillLeadingPriceGaps(points);
+    expect(out[0].prices[1]).toBeNull();
+    expect(out[1].prices[1]).toBeNull();
+    expect(out[2].prices[1]).toBe(20);
+    expect(filledBands).toEqual([]);
+    expect(out).toBe(points); // nothing filled -> same reference
+  });
+
+  it("still fills a pre-revamp band in the same array, and reports only that band", () => {
+    const points = [
+      { date: "2026-12-08T00:00:00Z", prices: [null, null] },
+      { date: "2026-12-09T00:00:00Z", prices: [5, null] },
+      { date: "2026-12-10T00:00:00Z", prices: [5, 20] },
+    ];
+    const { points: out, filledBands } = fillLeadingPriceGaps(points);
+    expect(out[0].prices).toEqual([LOWER_BOUND_PRICE, null]);
+    expect(out[1].prices).toEqual([5, null]);
+    expect(filledBands).toEqual([{ upgrade: 0, untilDate: "2026-12-09T00:00:00Z" }]);
+  });
+
+  it("a ☆23+ target has no expected value before the revamp", () => {
+    const prices = (extra) => [...Array.from({ length: 22 }, () => 1000), ...extra];
+    const points = [
+      { date: "2026-12-09T00:00:00Z", prices: prices([null, null, null]) },
+      { date: "2026-12-10T00:00:00Z", prices: prices([2000, 2000, 2000]) },
+    ];
+    const { points: filled } = fillLeadingPriceGaps(points);
+    const series = buildExpectedSeries(filled, 0, 25, { revampAt: "2026-12-10T00:00:00Z" });
+    expect(series[0].expected).toBeNull();
+    expect(series[1].expected).not.toBeNull();
+  });
+});
