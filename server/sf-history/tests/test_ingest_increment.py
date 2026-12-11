@@ -214,3 +214,25 @@ def test_snapshot_taken_by_default_and_skipped_with_no_backup(tmp_path: Path, ca
     _make_vps(b)
     assert ingest_increment.main(["--db", str(b), "--file", str(inc), "--now", NOW, "--no-backup"]) == 0
     assert list(tmp_path.glob("b.sqlite.pre-ingest-*")) == []
+
+
+def test_increment_with_zero_cube_rows_ingests_sf_only(tmp_path: Path, capsys) -> None:
+    """SH-76 criterion 5: once CUBE is no longer fetched, the exported file has
+    rowsCube == 0; ingest takes the SF rows and the integrity check is ok."""
+    vps = tmp_path / "vps.sqlite"
+    _make_vps(vps)
+    pc = tmp_path / "pc.sqlite"
+    _make_vps(pc)
+    conn = db.connect(pc)
+    db.upsert_hourly_rows(conn, 1001, 0, _hours("2026-11-24", range(4, 12), 100.0), FETCHED)
+    conn.close()
+    out = tmp_path / "inc.jsonl.gz"
+    export_increment.main(["--db", str(pc), "--out", str(out), "--now", NOW, "--days", "1"])
+    lines = gzip.decompress(out.read_bytes()).decode("utf-8").splitlines()
+    assert sum(1 for ln in lines if json.loads(ln)["t"] == "cube") == 0  # stale CUBE rows fall outside the window
+
+    result = _run(vps, out, capsys)
+    assert result["insertedCube"] == 0
+    assert result["insertedSf"] == 4  # SF 1001 u0 hours 08..11 (window since 11-24T08)
+    assert result["integrity"] == "ok"
+

@@ -3,7 +3,7 @@
 The official history endpoint returns 403 to the VPS (LULU-153), so this PC fetches once a day and
 ships only the increment. See `docs/IMPL_PLAN_SH47.md`.
 
-Flow: `scripts/update.py` (fetch, unchanged) -> `scripts/export_increment.py` (last 3 days, gzip JSONL)
+Flow: `scripts/update.py --skip-cube` (SF fetch only; no CUBE requests, SH-76) -> `scripts/export_increment.py` (last 3 days, gzip JSONL)
 -> `ssh` with a dedicated forced-command key -> VPS `scripts/ingest_increment.py` (`INSERT OR IGNORE`
 only, 4h re-derived) -> the driver judges the one-line JSON result.
 
@@ -14,6 +14,16 @@ Every step below is for the user.
 > (1004811 / 1053064 / 1152199) exist only in the VPS `sf_discovery_monitored_groups`, so regenerating here
 > shrinks the item list from 38 to 31 and the fetch of those 3 silently stops. Use the committed snapshot of
 > `data/sf_history_items.json` (plan section 1 "do not touch" also covers it).
+
+## CUBE history is not fetched daily (SH-76)
+
+The daily run passes `--skip-cube`, so it makes 0 CUBE requests (it used to make 152 per run). The CUBE
+tab only uses the pre-revamp history already stored plus `/latest`. Existing CUBE rows are kept; the delivered
+increment's CUBE rows fall to 0 once the 3-day window passes the last fetched day.
+
+To restore (e.g. grade-less CUBE history is needed again): in `ops/sf_daily_fetch.py` remove `--skip-cube` from
+`build_update_command` (revert the SH-76 commit). Days skipped are NOT filled by the 8-hour differential
+window; backfill them with `scripts\cube_backfill.py` (post-revamp values are the rare-grade price).
 
 ## 0. One-time: build the local DB (real network, ~884 requests, <= 40 min)
 
@@ -114,7 +124,7 @@ schtasks /delete /tn LulumiSfDailyFetch /f
 ## When it fails
 
 1. Read the marker, then the log.
-2. `update.py exit 2/3`: the safety net fired (403 / 429 / budget). Nothing was sent. If the log shows a 403
+2. `update.py exit 2` (3 only if run without `--skip-cube`): the safety net fired (403 / 429 / budget). Nothing was sent. If the log shows a 403
    or a maintenance page, STOP and report (the plan's premise, that this PC is not blocked, would be broken).
    Otherwise tomorrow's window grows by itself; no gap results.
 3. `ssh/ingest exit N` or `integrity=...`: if the VPS says integrity is not `ok`, restore

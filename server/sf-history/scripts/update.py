@@ -20,6 +20,7 @@ stop at 3 consecutive 429s). Logging is 1-3 lines total per run (design §15).
 Usage:
     python scripts/update.py
     python scripts/update.py --db data/x.sqlite --items data/x.json
+    python scripts/update.py --skip-cube     # SF only; no CUBE requests (SH-76)
 """
 
 from __future__ import annotations
@@ -283,6 +284,7 @@ def run_all(
     items_path: Path,
     max_requests: int | None = None,
     now: datetime | None = None,
+    skip_cube: bool = False,
 ) -> dict[str, Any]:
     """SH-39 plan §6 (D): SF's differential update runs to completion FIRST,
     then CUBE's -- and a CUBE-side failure, including an exception this
@@ -296,10 +298,17 @@ def run_all(
     propagating past this function and aborting the (already-finished) SF
     result.
 
+    ``skip_cube=True`` (SH-76) does not run the CUBE step at all: no CUBE
+    ``Fetcher`` is created and no request is made. ``cube`` is then
+    ``{"skipped": True}`` (see ``_exit_code`` -- a skip is not a failure).
+
     Returns ``{"sf": <run_update() result>, "cube": <run_cube_update()
-    result, or None if it raised>, "cubeError": <str, or None>}``.
+    result, or None if it raised, or {"skipped": True}>, "cubeError": <str, or None>}``.
     """
     sf_result = run_update(db_path=db_path, items_path=items_path, max_requests=max_requests, now=now)
+
+    if skip_cube:
+        return {"sf": sf_result, "cube": {"skipped": True}, "cubeError": None}
 
     cube_result: dict[str, Any] | None = None
     cube_error: str | None = None
@@ -318,7 +327,7 @@ def _exit_code(combined: dict[str, Any]) -> int:
     ``main()`` so it is directly unit-testable without going through
     ``sys.argv``/subprocess (accept criteria (o)/(p)).
 
-    0 = both steps completed cleanly. 2 = SF's own safety net fired (keeps
+    0 = both steps completed cleanly (or SF did and CUBE was skipped, SH-76). 2 = SF's own safety net fired (keeps
     the pre-SH-39 meaning of this code). 3 = SF completed but CUBE's safety
     net fired, or CUBE raised unexpectedly -- a DISTINCT code specifically
     so a CUBE-only failure is never mistaken for an SF failure by whatever
@@ -328,6 +337,8 @@ def _exit_code(combined: dict[str, Any]) -> int:
     if result["stopReason"] is not None:
         return 2
     cube_result = combined["cube"]
+    if cube_result is not None and cube_result.get("skipped"):
+        return 0  # SH-76: CUBE was deliberately not run; SF alone decides
     if cube_result is None or cube_result["stopReason"] is not None:
         return 3
     return 0
@@ -347,9 +358,17 @@ def main() -> int:
         "is what keeps the budget from going stale as the equipment list "
         "grows (IMPL_PLAN_SH39 follow-up).",
     )
+    parser.add_argument(
+        "--skip-cube",
+        action="store_true",
+        help="SH-76: do not run the CUBE step (0 CUBE requests). Exit code is "
+        "decided by SF alone. Default (omit): SF then CUBE, as before.",
+    )
     args = parser.parse_args()
 
-    combined = run_all(db_path=args.db, items_path=args.items, max_requests=args.max_requests)
+    combined = run_all(
+        db_path=args.db, items_path=args.items, max_requests=args.max_requests, skip_cube=args.skip_cube
+    )
     result = combined["sf"]
 
     # design §15: 1-3 log lines per run (journald picks this up under the timer unit).
@@ -372,7 +391,9 @@ def main() -> int:
         )
 
     cube_result = combined["cube"]
-    if cube_result is not None:
+    if cube_result is not None and cube_result.get("skipped"):
+        print("sf-history cube update: skipped (--skip-cube), 0 requests", file=sys.stderr)
+    elif cube_result is not None:
         print(
             f"sf-history cube update: {cube_result['fetchedOk']}/{cube_result['combos']} combos ok, "
             f"{cube_result['hourlyRowsWritten']} hourly rows written, {cube_result['requestsMade']} requests "
