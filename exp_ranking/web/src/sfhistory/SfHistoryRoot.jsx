@@ -4,8 +4,9 @@ import { useTranslation } from "../i18n/I18nContext.jsx";
 import { useDashboardStore } from "../taskManager/storage/useDashboardStore.js";
 import { setDashboardThemeColor, setDashboardThemeDepth } from "../taskManager/domain/dashboardModel.js";
 import { sfHistorySource } from "./integrations/sfHistorySource.js";
-import { DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, selectInitialItem } from "./domain/series.js";
+import { computeCurrentExpected, DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, selectInitialItem } from "./domain/series.js";
 import { buildScreenModel, isRangeReady } from "./domain/viewModel.js";
+import { detectPremiumSteps, swapPremiumPrices } from "./domain/premium.js";
 import { formatBandRange, formatFormingBandRanges, formatTimestamp, formatTooltipDate, groupFilledBands } from "./domain/format.js";
 import { guessPrefetchItemId, resolveCarriedSelection } from "./domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "./selectionStore.js";
@@ -18,6 +19,7 @@ import SfHistoryChart from "./components/SfHistoryChart.jsx";
 import { REVAMP_AT } from "./starforceRevamp.js";
 import SummaryCards from "./components/SummaryCards.jsx";
 import StepPriceTable from "./components/StepPriceTable.jsx";
+import PremiumPanel from "./components/PremiumPanel.jsx";
 import "./sfhistory.css";
 
 /**
@@ -236,6 +238,33 @@ export default function SfHistoryRoot() {
     });
   }, [filledBands, t, language]);
 
+  // IMPL_PLAN_SH67 §4-1: premium steps are derived from the current prices.
+  // The selection is screen-only state tagged with the context it was made
+  // in (item, range, current steps); any change of that context makes the
+  // tag stale, which reads as "back to the current steps" -- no reset effect.
+  const premiumSteps = useMemo(
+    () => (latestState.status === "ready" ? detectPremiumSteps(latestState.prices) : null),
+    [latestState],
+  );
+  const [premiumPick, setPremiumPick] = useState(null); // { key, lower, upper }
+  const premiumKey = isRangeReady(range) && premiumSteps
+    ? `${selectedItemId}|${range.startStar}|${range.targetStar}|${premiumSteps.lower}|${premiumSteps.upper}`
+    : null;
+  const premiumSelected = premiumSteps && premiumPick && premiumPick.key === premiumKey
+    ? { lower: premiumPick.lower, upper: premiumPick.upper }
+    : premiumSteps && { lower: premiumSteps.lower, upper: premiumSteps.upper };
+  const premiumChanged = Boolean(premiumSteps) && premiumSteps.lower != null && (
+    premiumSelected.lower !== premiumSteps.lower || premiumSelected.upper !== premiumSteps.upper
+  );
+  const showPremiumPanel = premiumSteps != null && isRangeReady(range) && range.targetStar >= 16;
+  const premiumPrices = premiumChanged ? swapPremiumPrices(latestState.prices, premiumSteps, premiumSelected) : null;
+  const premiumUpperNeeded = isRangeReady(range) && range.targetStar > 20 && premiumSteps?.hasUpper;
+  const premiumExpected = showPremiumPanel && premiumSteps.lower != null && !(premiumUpperNeeded && premiumSteps.upper == null)
+    ? (premiumChanged
+      ? computeCurrentExpected(premiumPrices, range.startStar, range.targetStar, { revamp: true })
+      : currentExpected)
+    : null;
+
   return (
     <div className="site-theme sfh-root min-h-screen">
       <SiteHeader active="sfhistory" theme={theme} onThemeChange={handleThemeChange} />
@@ -318,6 +347,16 @@ export default function SfHistoryRoot() {
               percentile={percentile}
             />
 
+            {showPremiumPanel ? (
+              <PremiumPanel
+                steps={premiumSteps}
+                selected={premiumSelected}
+                targetStar={range.targetStar}
+                selectedExpected={premiumExpected}
+                onChange={(next) => setPremiumPick({ key: premiumKey, lower: next.lower, upper: next.upper })}
+              />
+            ) : null}
+
             <div className="sfh-summary-card">
               {pricesState.status === "error" ? (
                 <p className="py-8 text-center text-sm text-amber-400">{t("sfhistory.chart.loadError")}</p>
@@ -354,7 +393,11 @@ export default function SfHistoryRoot() {
                       })}
                     </p>
                   ) : null}
-                  <StepPriceTable prices={latestState.prices} maxStar={selectedItem.maxStar} />
+                  <StepPriceTable
+                    prices={premiumChanged ? premiumPrices : latestState.prices}
+                    maxStar={selectedItem.maxStar}
+                    note={premiumChanged ? t("sfhistory.premium.tableNote") : undefined}
+                  />
                 </>
               ) : latestState.status === "error" ? (
                 <p className="py-4 text-center text-sm text-amber-400">{t("sfhistory.summary.currentUnavailable")}</p>

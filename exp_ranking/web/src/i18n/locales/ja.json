@@ -694,6 +694,17 @@
       "star": "星",
       "price": "価格 (NESO)"
     },
+    "premium": {
+      "title": "プレミアム段階",
+      "tierLower": "☆15〜19",
+      "tierUpper": "☆20 以上",
+      "current": "現在",
+      "selectedExpected": "選んだ段階での期待値",
+      "derivedNote": "段階は現在の価格から割り出しています(公式の表示ではありません)。",
+      "announcedNote": "+25%・+30% は公式告知の倍率です(実際の価格ではまだ確認できていません)。",
+      "unknown": "プレミアム段階を判定できないため、段階別の表示は出していません。",
+      "tableNote": "選んだ段階での価格を表示しています。"
+    },
     "chart": {
       "legendExpected": "期待値",
       "legendAverage": "期間平均",

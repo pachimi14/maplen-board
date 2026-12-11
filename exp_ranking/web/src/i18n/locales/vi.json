@@ -694,6 +694,17 @@
       "star": "Sao",
       "price": "Giá (NESO)"
     },
+    "premium": {
+      "title": "Bậc premium",
+      "tierLower": "☆15–19",
+      "tierUpper": "☆20+",
+      "current": "Hiện tại",
+      "selectedExpected": "Kỳ vọng ở các bậc đã chọn",
+      "derivedNote": "Các bậc được suy ra từ giá hiện tại (không phải hiển thị chính thức).",
+      "announcedNote": "+25% và +30% dùng hệ số đã công bố (chưa thấy trong giá thực tế).",
+      "unknown": "Không xác định được bậc premium nên không hiển thị số liệu theo bậc.",
+      "tableNote": "Đang hiển thị giá ở các bậc đã chọn."
+    },
     "chart": {
       "legendExpected": "Kỳ vọng",
       "legendAverage": "Trung bình kỳ",

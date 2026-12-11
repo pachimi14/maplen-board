@@ -694,6 +694,17 @@
       "star": "星",
       "price": "價格 (NESO)"
     },
+    "premium": {
+      "title": "溢價階段",
+      "tierLower": "☆15–19",
+      "tierUpper": "☆20+",
+      "current": "目前",
+      "selectedExpected": "所選階段的期望值",
+      "derivedNote": "階段是根據目前價格推算的(非官方顯示)。",
+      "announcedNote": "+25%、+30% 採用公告的倍率(尚未在實際價格中確認)。",
+      "unknown": "無法判定溢價階段,因此不顯示各階段的數字。",
+      "tableNote": "顯示所選階段的價格。"
+    },
     "chart": {
       "legendExpected": "期望值",
       "legendAverage": "期間平均",
