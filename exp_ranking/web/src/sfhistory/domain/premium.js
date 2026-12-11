@@ -6,8 +6,7 @@
 // itemUpgrade 15..19 (lower band) and 20+ (upper band) carry separate steps;
 // ☆14 and below are always base price. A step is never guessed: when the
 // prices do not fit one step cleanly the result is `null` (unknown).
-import { buildExpectedSeries } from "./series.js";
-import { REVAMP_AT } from "../starforceRevamp.js";
+import { computeCurrentExpected } from "./series.js";
 
 export const PREMIUM_MULTIPLIERS = [1.0, 1.1, 1.15, 1.25, 1.3];
 export const LOWER_BAND_START = 15; // itemUpgrade 15..19
@@ -86,34 +85,26 @@ export function swapPremiumPrices(prices, current, selected) {
   });
 }
 
-const BASE_STEPS = { lower: 0, upper: 0 };
-
 /**
- * Expected-cost series at base price (step 0) for the same points the main
- * series uses (`points` = gap-filled `/sf-history/prices` points). Points
- * before `REVAMP_AT`, and points whose steps cannot be determined, get
- * `expected: null` (never substituted by the actual value). Returns `null`
- * when the range does not use premium steps (target <= 15).
+ * IMPL_PLAN_SH72 §3: expected cost at each of the 5 premium steps for one
+ * price row (lower and upper bands set to the same step, as the plan's
+ * reference table does). Returns `null` when the range does not use premium
+ * steps (target <= 15) or when the row's steps cannot be determined (never a
+ * guess).
+ *  - `values[k]`: expected at step k (number | null)
+ *  - `drawn[k]`: whether a dot is drawn for step k. A step is NOT drawn when
+ *    it is the row's own current step for every band the range uses (the dot
+ *    would sit on the line); a row whose two bands differ draws all 5.
  */
-export function buildBasePriceSeries(points, startStar, targetStar) {
-  if (!(targetStar > LOWER_BAND_START)) return null;
-  const revampMs = Date.parse(REVAMP_AT);
-  const swapped = points.map((point) => {
-    const prices = point?.prices;
-    if (!Array.isArray(prices) || !(Date.parse(point?.date) >= revampMs)) return { ...point, prices: [] };
-    const steps = detectPremiumSteps(prices);
-    const needsUpper = targetStar > UPPER_BAND_START && steps.hasUpper;
-    if (steps.lower == null || (needsUpper && steps.upper == null)) return { ...point, prices: [] };
-    return { ...point, prices: swapPremiumPrices(prices, steps, BASE_STEPS) };
+export function buildPremiumTiers(prices, startStar, targetStar) {
+  if (!(targetStar > LOWER_BAND_START) || !Array.isArray(prices)) return null;
+  const steps = detectPremiumSteps(prices);
+  const needsUpper = targetStar > UPPER_BAND_START && steps.hasUpper;
+  if (steps.lower == null || (needsUpper && steps.upper == null)) return null;
+  const values = PREMIUM_MULTIPLIERS.map((_, step) => {
+    const swapped = swapPremiumPrices(prices, steps, { lower: step, upper: step });
+    return computeCurrentExpected(swapped, startStar, targetStar, { revamp: true });
   });
-  return buildExpectedSeries(swapped, startStar, targetStar, { revampAt: REVAMP_AT }).map((row, i) => {
-    const date = Date.parse(points[i]?.date);
-    return date >= revampMs ? row : { ...row, expected: null };
-  });
-}
-
-/** True when the base-price line differs from the main line on at least one point. */
-export function baseLineDiffers(mainSeries, baseSeries) {
-  if (!Array.isArray(baseSeries)) return false;
-  return baseSeries.some((row, i) => row.expected != null && row.expected !== mainSeries[i]?.expected);
+  const drawn = values.map((value, step) => value != null && !(step === steps.lower && (!needsUpper || step === steps.upper)));
+  return { values, drawn };
 }

@@ -6,7 +6,7 @@ import { setDashboardThemeColor, setDashboardThemeDepth } from "../taskManager/d
 import { sfHistorySource } from "./integrations/sfHistorySource.js";
 import { computeCurrentExpected, DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, selectInitialItem } from "./domain/series.js";
 import { buildScreenModel, isRangeReady } from "./domain/viewModel.js";
-import { detectPremiumSteps, swapPremiumPrices } from "./domain/premium.js";
+import { detectPremiumSteps, PREMIUM_MULTIPLIERS, swapPremiumPrices } from "./domain/premium.js";
 import { reconcilePremiumPick } from "./domain/premiumPick.js";
 import { formatBandRange, formatFormingBandRanges, formatTimestamp, formatTooltipDate, groupFilledBands } from "./domain/format.js";
 import { guessPrefetchItemId, resolveCarriedSelection } from "./domain/selectionCarry.js";
@@ -23,7 +23,13 @@ import StepPriceTable from "./components/StepPriceTable.jsx";
 import PremiumPanel from "./components/PremiumPanel.jsx";
 import "./sfhistory.css";
 
-const BASE_LINE_COLOR = "#a78bfa";
+// IMPL_PLAN_SH72 §3: one colour per premium step (+0%..+30%) for the dots on
+// the update rows. None of them is the main cyan, the revamp-marker pink or the
+// average amber. Labels are the same "+N%" the premium panel uses.
+const PREMIUM_TIERS = PREMIUM_MULTIPLIERS.map((multiplier, step) => ({
+  color: ["#a78bfa", "#4ade80", "#fb923c", "#f8fafc", "#ef4444"][step],
+  label: `+${Math.round((multiplier - 1) * 100)}%`,
+}));
 
 /**
  * `#/starforce` (IMPL_PLAN_SH5 §0/§2): pick a piece of gear and a star
@@ -206,7 +212,7 @@ export default function SfHistoryRoot() {
   // IMPL_PLAN_SH29 §4: `fullSeries` is no longer read here -- WeekdayHeatmap
   // now takes `periodSeries` (see below) -- `buildScreenModel` still returns
   // it (viewModel.js untouched; other future call sites may still want it).
-  const { periodSeries, stats, currentExpected, percentile, filledBands, baseSeries, baseLineVisible } = useMemo(
+  const { periodSeries, chartSeries, stats, currentExpected, percentile, filledBands, premiumDotsVisible } = useMemo(
     () => buildScreenModel({ range, period, pricesState, latestState }),
     [range, period, pricesState, latestState],
   );
@@ -251,15 +257,6 @@ export default function SfHistoryRoot() {
     [latestState],
   );
   const [premiumPick, setPremiumPick] = useState(null); // { key, lower, upper }
-  // IMPL_PLAN_SH67 §4-3: base-price line, drawn only when it differs from the
-  // main line somewhere in view. Violet: distinct from the main cyan, the
-  // average amber and the revamp marker pink.
-  const baseLineExtra = useMemo(
-    () => (baseLineVisible
-      ? [{ key: "basePrice", series: baseSeries, color: BASE_LINE_COLOR, strokeWidth: 1.5, tooltipLabel: t("sfhistory.premium.baseLineLabel") }]
-      : undefined),
-    [baseLineVisible, baseSeries, t],
-  );
   const premiumKey = isRangeReady(range) && premiumSteps
     ? `${selectedItemId}|${range.startStar}|${range.targetStar}|${premiumSteps.lower}|${premiumSteps.upper}`
     : null;
@@ -391,8 +388,8 @@ export default function SfHistoryRoot() {
                 // (used by `filledBandNotes` two lines above) and was
                 // simply never threaded down to the chart before this.
                 <>
-                  <SfHistoryChart series={periodSeries} average={stats.average} filledBands={filledBands} revampAt={REVAMP_AT} extraSeries={baseLineExtra} />
-                  {baseLineVisible ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.premium.baseLineNote")}</p> : null}
+                  <SfHistoryChart series={chartSeries} average={stats.average} filledBands={filledBands} revampAt={REVAMP_AT} premiumTiers={premiumDotsVisible ? PREMIUM_TIERS : undefined} />
+                  {premiumDotsVisible ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.premium.dotsNote")}</p> : null}
                 </>
               )}
             </div>

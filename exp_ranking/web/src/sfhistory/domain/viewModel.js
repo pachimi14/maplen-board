@@ -16,7 +16,8 @@ import { buildExpectedSeries, computeCurrentExpected, computeStats, currentPerce
 import { fillLeadingPriceGaps } from "./priceGapFill.js";
 import { requiredPriceStars } from "../starforce.js";
 import { REVAMP_AT } from "../starforceRevamp.js";
-import { baseLineDiffers, buildBasePriceSeries } from "./premium.js";
+import { buildPremiumTiers } from "./premium.js";
+import { selectUpdatePoints } from "./updateRows.js";
 
 /**
  * `range` is only "ready" to feed into a starforce.js-backed function once
@@ -59,13 +60,10 @@ export function buildScreenModel({ range, period, pricesState, latestState }) {
     : [];
 
   const periodSeries = sliceByPeriod(fullSeries, period);
-  const stats = computeStats(periodSeries);
 
   const currentExpected = rangeReady && latestState?.status === "ready"
     ? computeCurrentExpected(latestState.prices, range.startStar, range.targetStar, { revamp: true })
     : null;
-
-  const percentile = currentPercentile(periodSeries, currentExpected);
 
   // IMPL_PLAN_SH37 §7(h): only the bands the CURRENTLY selected span
   // actually needs (`requiredPriceStars`, the exact set
@@ -77,13 +75,28 @@ export function buildScreenModel({ range, period, pricesState, latestState }) {
     ? allFilledBands.filter((band) => requiredPriceStars(range.startStar, range.targetStar).includes(band.upgrade))
     : [];
 
-  // IMPL_PLAN_SH67 §3-3/§4-3: the base-price (premium +0%) line over the same
-  // period slice. `baseSeries` is `null` when the range does not use premium
-  // steps; `baseLineVisible` is false when it would only retrace the main
-  // line (e.g. a step-0 item), in which case the chart must not draw it.
-  const baseFull = rangeReady && pricesReady ? buildBasePriceSeries(filledPoints, range.startStar, range.targetStar) : null;
-  const baseSeries = baseFull ? sliceByPeriod(baseFull, period) : null;
-  const baseLineVisible = baseSeries != null && baseLineDiffers(periodSeries, baseSeries);
+  // IMPL_PLAN_SH72 §2/§4: the chart draws one row per price update after the
+  // revamp (`selectUpdatePoints`), so the period statistics, the average line
+  // and the "current position" are computed from those same drawn rows.
+  // `periodSeries` (every 4h point) is kept as is for the weekday heatmap.
+  // Premium-step dots (§3) are attached to the update rows only:
+  // `tier_<k>` = the dot value (null when no dot is drawn), `premiumValues` =
+  // all 5 values for the tooltip.
+  const chartSeries = rangeReady && pricesReady
+    ? (() => {
+      const points = selectUpdatePoints(sliceByPeriod(filledPoints, period), range.startStar, range.targetStar);
+      return buildExpectedSeries(points, range.startStar, range.targetStar, { revampAt: REVAMP_AT }).map((row, i) => {
+        if (points[i].updateRow !== true) return row;
+        const tiers = buildPremiumTiers(points[i].prices, range.startStar, range.targetStar);
+        const out = { ...row, updateRow: true, premiumValues: tiers ? tiers.values : null };
+        for (let k = 0; k < 5; k += 1) out[`tier_${k}`] = tiers && tiers.drawn[k] ? tiers.values[k] : null;
+        return out;
+      });
+    })()
+    : [];
+  const premiumDotsVisible = chartSeries.some((row) => row.tier_0 != null || row.tier_1 != null || row.tier_2 != null || row.tier_3 != null || row.tier_4 != null);
+  const chartStats = computeStats(chartSeries);
+  const chartPercentile = currentPercentile(chartSeries, currentExpected);
 
-  return { fullSeries, periodSeries, stats, currentExpected, percentile, filledBands, baseSeries, baseLineVisible };
+  return { fullSeries, periodSeries, chartSeries, stats: chartStats, currentExpected, percentile: chartPercentile, filledBands, premiumDotsVisible };
 }
