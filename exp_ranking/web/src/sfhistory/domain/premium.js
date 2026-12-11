@@ -6,7 +6,7 @@
 // itemUpgrade 15..19 (lower band) and 20+ (upper band) carry separate steps;
 // ☆14 and below are always base price. A step is never guessed: when the
 // prices do not fit one step cleanly the result is `null` (unknown).
-import { buildExpectedSeries } from "./series.js";
+import { buildExpectedSeries, computeCurrentExpected } from "./series.js";
 import { REVAMP_AT } from "../starforceRevamp.js";
 
 export const PREMIUM_MULTIPLIERS = [1.0, 1.1, 1.15, 1.25, 1.3];
@@ -84,6 +84,30 @@ export function swapPremiumPrices(prices, current, selected) {
     if (from == null || to == null || from === to) return price;
     return (price / PREMIUM_MULTIPLIERS[from]) * PREMIUM_MULTIPLIERS[to];
   });
+}
+
+/**
+ * IMPL_PLAN_SH72 §3: expected cost at each of the 5 premium steps for one
+ * price row (lower and upper bands set to the same step, as the plan's
+ * reference table does). Returns `null` when the range does not use premium
+ * steps (target <= 15) or when the row's steps cannot be determined (never a
+ * guess).
+ *  - `values[k]`: expected at step k (number | null)
+ *  - `drawn[k]`: whether a dot is drawn for step k. A step is NOT drawn when
+ *    it is the row's own current step for every band the range uses (the dot
+ *    would sit on the line); a row whose two bands differ draws all 5.
+ */
+export function buildPremiumTiers(prices, startStar, targetStar) {
+  if (!(targetStar > LOWER_BAND_START) || !Array.isArray(prices)) return null;
+  const steps = detectPremiumSteps(prices);
+  const needsUpper = targetStar > UPPER_BAND_START && steps.hasUpper;
+  if (steps.lower == null || (needsUpper && steps.upper == null)) return null;
+  const values = PREMIUM_MULTIPLIERS.map((_, step) => {
+    const swapped = swapPremiumPrices(prices, steps, { lower: step, upper: step });
+    return computeCurrentExpected(swapped, startStar, targetStar, { revamp: true });
+  });
+  const drawn = values.map((value, step) => value != null && !(step === steps.lower && (!needsUpper || step === steps.upper)));
+  return { values, drawn };
 }
 
 const BASE_STEPS = { lower: 0, upper: 0 };

@@ -99,3 +99,47 @@ describe("buildBasePriceSeries (§5-5)", () => {
     expect(baseLineDiffers([], null)).toBe(false);
   });
 });
+
+// IMPL_PLAN_SH72 §6 criteria 4-5. Reference values: IMPL_PLAN_SH72 §1 table
+// (independent exact-fraction calculation, prices of 2026-12-10).
+import { buildPremiumTiers } from "./premium.js";
+
+describe("buildPremiumTiers (SH-72 criteria 4-5)", () => {
+  const eq = (id) => reference.equipment[id].prices;
+  const cases = [
+    { name: "Twilight Mark 0->22", prices: eq("1012757"), range: [0, 22], drawn: [true, true, false, true, true],
+      values: [687364109.18, 742207299.73, 769628895.0, 824472085.55, 851893680.82] },
+    { name: "Arcane Umbra Staff 0->22", prices: eq("1382265"), range: [0, 22], drawn: [false, true, true, true, true],
+      values: [3721054915.66, 4017949954.58, 4166397474.05, 4463292512.97, 4611740032.43] },
+    { name: "AbsoLab Pirate Shoes 0->22", prices: eq("1073035"), range: [0, 22], drawn: [true, true, true, true, true],
+      values: [885964073.34, 956653357.25, 991997999.2, 1062687283.1, 1098031925.06] },
+    { name: "Twilight Mark 0->18", prices: eq("1012757"), range: [0, 18], drawn: [true, true, false, true, true],
+      values: [106697261.72, 114268003.25, 118053374.01, 125624115.54, 129409486.31] },
+  ];
+  for (const c of cases) {
+    it(`${c.name}: 5 values within 1e-9 of the reference, dots as planned`, () => {
+      const tiers = buildPremiumTiers(c.prices, ...c.range);
+      c.values.forEach((v, k) => {
+        // the plan's table is rounded to 0.01 NESO
+        expect(Math.abs(tiers.values[k] - v)).toBeLessThanOrEqual(0.0051);
+        expect(Math.abs(tiers.values[k] - v) / v).toBeLessThanOrEqual(REL);
+      });
+      expect(tiers.drawn).toEqual(c.drawn);
+    });
+  }
+  it("target <= 15 -> null (no dots)", () => {
+    expect(buildPremiumTiers(eq("1012757"), 0, 15)).toBeNull();
+    expect(buildPremiumTiers(eq("1012757"), 0, 10)).toBeNull();
+  });
+  it("unknown steps -> null; the current step's value is the row's own expected", () => {
+    const broken = [...eq("1012757")];
+    broken[17] += 1;
+    expect(buildPremiumTiers(broken, 0, 22)).toBeNull();
+    const t = buildPremiumTiers(eq("1012757"), 0, 22);
+    expect(t.values[2]).toBe(computeCurrentExpected(eq("1012757"), 0, 22, { revamp: true }));
+  });
+  it("no-upper item (Black Bean Mark 0->20): current lower step is not drawn", () => {
+    const t = buildPremiumTiers(eq("1022232"), 0, 20);
+    expect(t.drawn).toEqual([true, true, false, true, true]);
+  });
+});
