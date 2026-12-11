@@ -15,6 +15,8 @@ import {
 } from "./domain/cubeSeries.js";
 import { resolveCarriedSelection } from "./domain/selectionCarry.js";
 import { getCarriedSelection, setCarriedSelection } from "./selectionStore.js";
+import { REVAMP_AT } from "./starforceRevamp.js";
+import { revampBoundaryRow } from "./domain/chartColumns.js";
 import SfHistoryTabs from "./SfHistoryTabs.jsx";
 import EquipmentSelector from "./components/EquipmentSelector.jsx";
 import EquipmentSetPicker from "./components/EquipmentSetPicker.jsx";
@@ -209,6 +211,8 @@ export default function CubePricesRoot() {
   );
   const periodSeries = useMemo(() => sliceByPeriod(fullSeries, period), [fullSeries, period]);
   const stats = useMemo(() => computeStats(periodSeries), [periodSeries]);
+  // Same test the chart uses for its vertical line: the visible period has points on both sides of the revamp.
+  const showRevampNote = useMemo(() => revampBoundaryRow(periodSeries, REVAMP_AT) != null, [periodSeries]);
 
   const currentExpected = latestState.status === "ready" ? currentCubeValue(latestState.cubes, latestState.cubeOrder, cubeType) : null;
   const percentile = useMemo(() => currentPercentile(periodSeries, currentExpected), [periodSeries, currentExpected]);
@@ -319,8 +323,11 @@ export default function CubePricesRoot() {
                   mainColor={colorByType[cubeType]}
                   mainStrokeWidth={MAIN_CUBE_LINE_WIDTH}
                   extraSeries={extraSeriesForChart}
+                  revampAt={REVAMP_AT}
+                  revampLegend={false}
                 />
               )}
+              {cubePricesReady && showRevampNote ? <p className="mt-1 text-xs text-slate-500">{t("sfhistoryCube.revampNote")}</p> : null}
             </div>
 
             <WeekdayHeatmap series={periodSeries} />

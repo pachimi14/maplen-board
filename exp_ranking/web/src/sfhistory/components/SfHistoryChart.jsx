@@ -287,7 +287,14 @@ export function mergeExtraSeriesColumns(mainRows, extraRowsList) {
 // (`CubePricesRoot.jsx`) comparing multiple cube sub-types -- it is a
 // generic "overlay more lines on the same chart" capability, not
 // cube-specific.
-export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt }) {
+// The SF tab's expected-value legend is only right for the SF tab; the Cube
+// tab passes `revampLegend={false}` to keep the vertical line but show its own
+// note instead. Default `true` leaves every other caller unchanged.
+export function shouldShowRevampLegend(revampRow, revampLegend = true) {
+  return Boolean(revampRow) && revampLegend !== false;
+}
+
+export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true }) {
   const { t, language } = useTranslation();
   const mainData = withChartColumns(withDeltas(series), { pointKind });
   const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth, tooltipLabel }) => ({
@@ -316,6 +323,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
   // does; the cube / new-equipment pages do not) AND the visible rows span
   // both sides of it.
   const revampRow = revampBoundaryRow(data, revampAt);
+  const showRevampLegend = shouldShowRevampLegend(revampRow, revampLegend);
 
   return (
     <div>
@@ -446,7 +454,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
           `provisional` -- the legend text itself ("...current, still-open
           4-hour bucket") only describes the one still-open point, not an
           elapsed-but-unaggregated one. */}
-      {revampRow ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.revampLegend")}</p> : null}
+      {showRevampLegend ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.revampLegend")}</p> : null}
       {data.some((row) => isOpenPoint(row)) ? (
         <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.provisionalLegend")}</p>
       ) : null}
