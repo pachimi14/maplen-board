@@ -708,6 +708,13 @@
       "dotsNote": "Dots show the expected cost with ☆15–19 and ☆20+ set to each premium step.",
       "tooltipTitle": "Expected cost at each step"
     },
+    "levels": {
+      "lineLabel": "Now {{value}}",
+      "legendCurrent": "Blue line: now {{value}}",
+      "legendCurrentStep": "Blue line: now {{value}} ({{step}})",
+      "legendTiers": "Dotted: {{tiers}}",
+      "note": "The line shows the expected cost under the rules before the 2026-12-10 revamp, over the last selected number of days before it. The average, high, low and current position are computed over the same period. The blue horizontal line is the expected cost at today's prices; the dotted lines are the expected cost with ☆15–19 and ☆20+ set to each premium step."
+    },
     "chart": {
       "legendExpected": "Expected",
       "legendAverage": "Period average",

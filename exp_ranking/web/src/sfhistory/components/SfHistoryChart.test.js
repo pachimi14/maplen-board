@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extraTooltipPoint, mergeExtraSeriesColumns, shouldShowRevampLegend, withUpdateRowDisplay } from "./SfHistoryChart.jsx";
+import { buildLevelLines, extraTooltipPoint, mergeExtraSeriesColumns, shouldShowRevampLegend, withUpdateRowDisplay } from "./SfHistoryChart.jsx";
 import { withChartColumns } from "../domain/chartColumns.js";
 
 // IMPL_PLAN_SH44 §2-2/(j): unit coverage for the one new piece of logic
@@ -163,5 +163,25 @@ describe("withUpdateRowDisplay", () => {
     expect(out[1].displayDate).toBe("2026-12-10T00:00:00Z");
     // the previous bucket's end is the same instant but a different string, so the category keys stay distinct
     expect(new Set(out.map((row) => row.displayDate)).size).toBe(2);
+  });
+});
+
+// IMPL_PLAN_SH74 §2-2: horizontal lines are drawn only when the caller passes
+// `levels`; every other caller gets no extra line.
+describe("buildLevelLines", () => {
+  it("no levels -> no lines (Cube tab, new equipment page)", () => {
+    expect(buildLevelLines(undefined)).toEqual([]);
+    expect(buildLevelLines(null)).toEqual([]);
+  });
+
+  it("tiers first in the given order, the current price last (drawn on top)", () => {
+    const lines = buildLevelLines({ current: 5, currentStepLabel: "+0%", tiers: [{ label: "+10%", value: 6 }, { label: "+15%", value: 7 }] });
+    expect(lines.map((line) => [line.kind, line.y, line.label])).toEqual([["tier", 6, "+10%"], ["tier", 7, "+15%"], ["current", 5, null]]);
+    expect(new Set(lines.map((line) => line.key)).size).toBe(3);
+  });
+
+  it("no tiers (steps unknown) -> only the current line; non-finite values are skipped", () => {
+    expect(buildLevelLines({ current: 5, tiers: [] }).map((line) => line.kind)).toEqual(["current"]);
+    expect(buildLevelLines({ current: null, tiers: [{ label: "+10%", value: NaN }, { label: "+15%", value: 7 }] }).map((line) => line.y)).toEqual([7]);
   });
 });

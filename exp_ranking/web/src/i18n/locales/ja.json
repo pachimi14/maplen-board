@@ -708,6 +708,13 @@
       "dotsNote": "点は、☆15〜19 と ☆20 以上をそろえて各段階にしたときの期待値です。",
       "tooltipTitle": "各段階での期待値"
     },
+    "levels": {
+      "lineLabel": "今 {{value}}",
+      "legendCurrent": "青線: 今 {{value}}",
+      "legendCurrentStep": "青線: 今 {{value}}({{step}})",
+      "legendTiers": "点線: {{tiers}}",
+      "note": "線は、2026-12-10 の改変より前のルールで計算した期待値で、期間は改変前の最後の選んだ日数分です。平均・高値・安値・現在の位置もこの期間で計算しています。青い横線は今の価格での期待値、点線は ☆15〜19 と ☆20 以上をそろえて各プレミアム段階にしたときの期待値です。"
+    },
     "chart": {
       "legendExpected": "期待値",
       "legendAverage": "期間平均",

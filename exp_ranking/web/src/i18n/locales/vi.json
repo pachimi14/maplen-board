@@ -708,6 +708,13 @@
       "dotsNote": "Các chấm là chi phí kỳ vọng khi ☆15–19 và ☆20+ cùng ở từng bậc premium.",
       "tooltipTitle": "Chi phí kỳ vọng ở từng bậc"
     },
+    "levels": {
+      "lineLabel": "Hiện tại {{value}}",
+      "legendCurrent": "Đường xanh: hiện tại {{value}}",
+      "legendCurrentStep": "Đường xanh: hiện tại {{value}} ({{step}})",
+      "legendTiers": "Đường chấm: {{tiers}}",
+      "note": "Đường biểu diễn chi phí kỳ vọng theo quy tắc trước đợt đại tu 2026-12-10, trong số ngày đã chọn ngay trước đó. Trung bình, cao nhất, thấp nhất và vị trí hiện tại cũng được tính trong khoảng này. Đường ngang xanh là chi phí kỳ vọng theo giá hôm nay; các đường chấm là chi phí kỳ vọng khi ☆15–19 và ☆20+ cùng ở từng bậc premium."
+    },
     "chart": {
       "legendExpected": "Kỳ vọng",
       "legendAverage": "Trung bình kỳ",

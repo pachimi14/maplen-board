@@ -83,6 +83,23 @@ export function extraTooltipPoint(row, extraTooltips) {
  * a 4h bucket. Rows without the flag (every other caller) are returned as the
  * same objects.
  */
+/**
+ * IMPL_PLAN_SH74 §2-2: horizontal reference lines drawn over the chart.
+ * `levels` = `{ current, currentStepLabel, tiers: [{ label, value }] }`
+ * (built by viewModel.js; `tiers` holds only the steps that are drawn, lowest
+ * first). Returns the lines in draw order (tiers first, the current price on
+ * top). A missing / non-finite value is skipped. Pure; no JSX.
+ */
+export function buildLevelLines(levels) {
+  if (!levels) return [];
+  const finite = (value) => typeof value === "number" && Number.isFinite(value);
+  const lines = (Array.isArray(levels.tiers) ? levels.tiers : [])
+    .filter((tier) => finite(tier?.value))
+    .map((tier, index) => ({ key: `tier_${index}`, kind: "tier", y: tier.value, label: tier.label }));
+  if (finite(levels.current)) lines.push({ key: "current", kind: "current", y: levels.current, label: null });
+  return lines;
+}
+
 export function withUpdateRowDisplay(rows) {
   return rows.map((row) => (row.updateRow === true ? { ...row, displayDate: row.date } : row));
 }
@@ -319,7 +336,7 @@ export function shouldShowRevampLegend(revampRow, revampLegend = true) {
   return Boolean(revampRow) && revampLegend !== false;
 }
 
-export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true, premiumTiers }) {
+export default function SfHistoryChart({ series, average, filledBands, mainColor = "#22d3ee", mainStrokeWidth = 2, extraSeries = [], pointKind = "bucket", revampAt, revampLegend = true, premiumTiers, levels }) {
   const { t, language } = useTranslation();
   const mainData = withUpdateRowDisplay(withChartColumns(withDeltas(series), { pointKind }));
   const extraRowsList = extraSeries.map(({ key, series: extraSeriesRows, color, strokeWidth, tooltipLabel }) => ({
@@ -333,6 +350,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
     .filter((entry) => entry.tooltipLabel != null)
     .map(({ key, tooltipLabel, color }) => ({ key, label: tooltipLabel, color }));
   const data = mergeExtraSeriesColumns(mainData, extraRowsList);
+  const levelLines = buildLevelLines(levels);
 
   if (!data.length) {
     return <div className="flex h-64 items-center justify-center text-sm text-slate-500">{t("sfhistory.chart.empty")}</div>;
@@ -396,6 +414,22 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
             {average != null ? (
               <ReferenceLine y={average} stroke="#fbbf24" strokeDasharray="4 4" strokeOpacity={0.7} />
             ) : null}
+            {/* IMPL_PLAN_SH74 §2-2: grey dotted line per drawn premium step, blue
+                solid line for the current price (value written inside the right
+                edge). `extendDomain` widens the Y axis so every line is visible.
+                Drawn only when the caller passes `levels` (SF tab). */}
+            {levelLines.map((line) => (line.kind === "tier" ? (
+              <ReferenceLine key={line.key} y={line.y} stroke="#64748b" strokeWidth={1} strokeDasharray="2 3" ifOverflow="extendDomain" />
+            ) : (
+              <ReferenceLine
+                key={line.key}
+                y={line.y}
+                stroke="#3b82f6"
+                strokeWidth={2}
+                ifOverflow="extendDomain"
+                label={{ value: t("sfhistory.levels.lineLabel", { value: formatCompactNeso(line.y) }), position: "insideTopRight", fill: "#60a5fa", fontSize: 11 }}
+              />
+            )))}
             <Tooltip content={<ChartTooltipContent average={average} t={t} language={language} pointKind={pointKind} extraTooltips={extraTooltips} premiumTiers={premiumTiers} />} />
             <Line
               type="monotone"
@@ -490,6 +524,19 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
           actually drawn (plan (g)). This is a SEPARATE line from
           `provisionalLegend` below -- the existing dashed-line legend text
           is unchanged by this plan (plan (f)). */}
+      {levelLines.length ? (
+        <p className="mt-1 text-xs text-slate-400">
+          {levelLines.some((line) => line.kind === "current")
+            ? t(levels.currentStepLabel ? "sfhistory.levels.legendCurrentStep" : "sfhistory.levels.legendCurrent", { value: formatCompactNeso(levels.current), step: levels.currentStepLabel })
+            : null}
+          {levelLines.some((line) => line.kind === "current") && levelLines.some((line) => line.kind === "tier") ? " / " : null}
+          {levelLines.some((line) => line.kind === "tier")
+            ? t("sfhistory.levels.legendTiers", {
+              tiers: levelLines.filter((line) => line.kind === "tier").map((line) => `${line.label} ${formatCompactNeso(line.y)}`).join(" · "),
+            })
+            : null}
+        </p>
+      ) : null}
       {bandRange ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.filledBandLegend")}</p> : null}
       {/* IMPL_PLAN_SH19 §1/§4: gated on `closed === false` (isOpenPoint), not
           `provisional` -- the legend text itself ("...current, still-open

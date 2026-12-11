@@ -708,6 +708,13 @@
       "dotsNote": "圓點是將 ☆15〜19 與 ☆20 以上設為各溢價階段時的期望值。",
       "tooltipTitle": "各階段的期望值"
     },
+    "levels": {
+      "lineLabel": "現在 {{value}}",
+      "legendCurrent": "藍線:現在 {{value}}",
+      "legendCurrentStep": "藍線:現在 {{value}}({{step}})",
+      "legendTiers": "虛線:{{tiers}}",
+      "note": "折線是依 2026-12-10 改版前的規則計算的期望值,期間為改版前最後所選的天數。平均、最高、最低與目前位置也以此期間計算。藍色橫線是以現在價格計算的期望值,虛線是將 ☆15〜19 與 ☆20 以上設為各溢價階段時的期望值。"
+    },
     "chart": {
       "legendExpected": "期望值",
       "legendAverage": "期間平均",
