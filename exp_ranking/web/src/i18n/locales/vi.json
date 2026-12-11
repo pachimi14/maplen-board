@@ -703,7 +703,9 @@
       "derivedNote": "Các bậc được suy ra từ giá hiện tại (không phải hiển thị chính thức).",
       "announcedNote": "+25% và +30% dùng hệ số đã công bố (chưa thấy trong giá thực tế).",
       "unknown": "Không xác định được bậc premium nên không hiển thị số liệu theo bậc.",
-      "tableNote": "Đang hiển thị giá ở các bậc đã chọn."
+      "tableNote": "Đang hiển thị giá ở các bậc đã chọn.",
+      "baseLineLabel": "Kỳ vọng ở giá gốc",
+      "baseLineNote": "Đường thứ hai là kỳ vọng ở giá gốc (premium +0%)."
     },
     "chart": {
       "legendExpected": "Kỳ vọng",

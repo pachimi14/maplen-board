@@ -703,7 +703,9 @@
       "derivedNote": "Steps are derived from current prices (not an official display).",
       "announcedNote": "+25% and +30% use the announced multipliers (not yet seen in actual prices).",
       "unknown": "The premium step could not be determined, so per-step figures are not shown.",
-      "tableNote": "Showing prices at the selected steps."
+      "tableNote": "Showing prices at the selected steps.",
+      "baseLineLabel": "Expected cost at base price",
+      "baseLineNote": "The second line is the expected cost at base price (premium +0%)."
     },
     "chart": {
       "legendExpected": "Expected",

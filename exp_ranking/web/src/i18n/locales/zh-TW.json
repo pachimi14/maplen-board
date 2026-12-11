@@ -703,7 +703,9 @@
       "derivedNote": "階段是根據目前價格推算的(非官方顯示)。",
       "announcedNote": "+25%、+30% 採用公告的倍率(尚未在實際價格中確認)。",
       "unknown": "無法判定溢價階段,因此不顯示各階段的數字。",
-      "tableNote": "顯示所選階段的價格。"
+      "tableNote": "顯示所選階段的價格。",
+      "baseLineLabel": "基本價格的期望值",
+      "baseLineNote": "第二條線是基本價格(溢價 +0%)的期望值。"
     },
     "chart": {
       "legendExpected": "期望值",
