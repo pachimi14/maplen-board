@@ -35,7 +35,7 @@ DEFAULT_ITEMS_PATH = Path(__file__).resolve().parent.parent / "data" / "sf_histo
 
 WINDOW_DAYS = 160.0  # >149.7 days observed max retention (SH-1 M3), with headroom
 MIN_UPGRADE = 0
-MAX_UPGRADE = 21  # inclusive. 22 is out of scope (plan §5).
+MAX_UPGRADE = 24  # inclusive -- itemUpgrade 0..24 (SH-71; was 21)
 
 
 class BadEndPriceError(RuntimeError):

@@ -72,13 +72,20 @@ def test_parse_latest_payload_converts_close_price_and_fills_nulls() -> None:
     assert result["prices"][0] == pytest.approx(100.0)
     assert result["prices"][5] == pytest.approx(250.5)
     assert result["prices"][1] is None
-    assert len(result["prices"]) == 22
+    assert len(result["prices"]) == 25
 
 
-def test_parse_latest_payload_ignores_upgrade_22_and_above() -> None:
-    payload = {"latestUpdatedAt": None, "starForce": [{"itemUpgrade": 22, "closePrice": 1}]}
+def test_parse_latest_payload_reads_upgrade_22_to_24_and_ignores_25_and_above() -> None:
+    payload = {
+        "latestUpdatedAt": None,
+        "starForce": [
+            {"itemUpgrade": 22, "closePrice": 1e18},
+            {"itemUpgrade": 24, "closePrice": 3e18},
+            {"itemUpgrade": 25, "closePrice": 4e18},
+        ],
+    }
     result = fetch_latest.parse_latest_payload(1, payload)
-    assert result["prices"] == [None] * 22
+    assert result["prices"] == [None] * 22 + [1.0, None, 3.0]
 
 
 # --- IMPL_PLAN_SH23 §3-1: `parse_openapi_payload` -- the official Open API's
@@ -95,7 +102,7 @@ def test_parse_openapi_payload_converts_price_and_takes_lowest_star_start_date()
     assert result["prices"][0] == pytest.approx(100.0)
     assert result["prices"][5] == pytest.approx(250.5)
     assert result["prices"][1] is None
-    assert len(result["prices"]) == 22
+    assert len(result["prices"]) == 25
     # (b) "その価格がいつ時点のものか" -- taken from the lowest-star entry, not
     # an arbitrary/dict-order-dependent one.
     assert result["latestUpdatedAt"] == "2026-08-05T11:53:00Z"
@@ -130,15 +137,17 @@ def test_parse_latest_payload_next_update_at_is_none() -> None:
 
 def test_parse_openapi_payload_ignores_out_of_range_and_non_numeric_star_keys() -> None:
     """(6) "星キーは文字列で来ます。25件前提のハードコードをしない" -- keys
-    22/23/24 (>= UPGRADE_COUNT) and a non-numeric key are all ignored, never
-    extending `prices` past its fixed length of 22."""
-    payload = _openapi_payload({0: 10.0, 22: 999.0, 24: 999.0})
+    25/26 (>= UPGRADE_COUNT) and a non-numeric key are all ignored, never
+    extending `prices` past its fixed length of 25."""
+    payload = _openapi_payload({0: 10.0, 22: 5.0, 24: 7.0, 25: 999.0, 26: 999.0})
     payload["data"]["currentPrices"]["starforce"]["not-a-number"] = {
         "currentPrice": {"price": "1", "startDate": "2026-08-05T11:53:00Z"}
     }
     result = fetch_latest.parse_openapi_payload(1, payload)
     assert result["prices"][0] == pytest.approx(10.0)
-    assert len(result["prices"]) == 22
+    assert result["prices"][22] == pytest.approx(5.0)
+    assert result["prices"][24] == pytest.approx(7.0)
+    assert len(result["prices"]) == 25
 
 
 def test_parse_openapi_payload_raises_when_starforce_is_missing_or_empty() -> None:

@@ -36,12 +36,12 @@ def _points(n: int, *, start_hour: int = 0) -> list[dict[str, Any]]:
     ]
 
 
-def test_iter_combinations_covers_0_to_21_only() -> None:
+def test_iter_combinations_covers_0_to_24_only() -> None:
     combos = backfill.iter_combinations(ITEMS_2["items"])
-    assert len(combos) == 2 * 22
+    assert len(combos) == 2 * 25
     upgrades_for_item = sorted(u for (item_id, u) in combos if item_id == 1001)
-    assert upgrades_for_item == list(range(22))
-    assert 22 not in upgrades_for_item
+    assert upgrades_for_item == list(range(25))
+    assert 25 not in upgrades_for_item
 
 
 def test_backfill_limit_processes_only_that_many_and_writes_rows(

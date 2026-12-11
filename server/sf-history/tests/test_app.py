@@ -169,13 +169,13 @@ def test_prices_shape_and_null_slots(_env: Path) -> None:
     assert body["itemId"] == 1001
     assert body["interval"] == "4h"
     assert body["labelIs"] == "bucketStart"
-    assert body["upgradeCount"] == 22
+    assert body["upgradeCount"] == 25
     assert len(body["points"]) == 2
     first = body["points"][0]
     assert first["date"] == SEED_BUCKET_START
     assert first["prices"][0] == 100.0
     assert first["prices"][1] is None  # design §9.1/§10: missing star -> null
-    assert len(first["prices"]) == 22
+    assert len(first["prices"]) == 25
 
 
 def test_prices_filters_to_display_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -29,7 +29,7 @@ from typing import Any, Iterable
 import db
 
 BUCKET_HOURS = 4
-UPGRADE_COUNT = 22  # itemUpgrade 0..21 (SH-2 never fetches 22; plan §8 condition 6)
+UPGRADE_COUNT = 25  # itemUpgrade 0..24 (SH-71; was 22)
 
 
 def parse_iso_utc(value: str) -> datetime:
