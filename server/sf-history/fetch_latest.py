@@ -165,6 +165,42 @@ def parse_potential_cubes(payload: dict[str, Any]) -> list[float | None]:
     return cubes
 
 
+def parse_potential_grades(payload: dict[str, Any]) -> list[list[float | None]]:
+    """IMPL_PLAN_SH70 §2-1: the per-grade CUBE price from the SAME `dynamicprice`
+    response (`data.currentPrices.potentialGrades[<cube itemId>].byGrade[<"1".."4">]
+    .currentPrice.price`) -- no extra upstream request. Returns
+    `cubeGrades[grade][cube]`: 4 grades (`cube.CUBE_GRADE_KEYS` order) x 4 cubes
+    (`cube.CUBE_SUB_TYPES` order), NESO (`PRICE_DIVISOR`, same as
+    `parse_potential_cubes`). Never raises: a missing/malformed map, or any
+    absent slot, is `None` (the legacy upstream is all-`None`).
+    """
+    grades: list[list[float | None]] = [[None] * CUBE_COUNT for _ in cube.CUBE_GRADE_KEYS]
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        data = payload
+    current_prices = data.get("currentPrices")
+    by_cube = current_prices.get("potentialGrades") if isinstance(current_prices, dict) else None
+    if not isinstance(by_cube, dict):
+        return grades
+
+    for cube_index, sub_type in enumerate(cube.CUBE_SUB_TYPES):
+        entry = by_cube.get(str(cube.CUBE_ITEM_ID_BY_SUB_TYPE[sub_type]))
+        by_grade = entry.get("byGrade") if isinstance(entry, dict) else None
+        if not isinstance(by_grade, dict):
+            continue
+        for grade_index, grade_key in enumerate(cube.CUBE_GRADE_KEYS):
+            grade_entry = by_grade.get(grade_key)
+            current = grade_entry.get("currentPrice") if isinstance(grade_entry, dict) else None
+            raw_price = current.get("price") if isinstance(current, dict) else None
+            if raw_price is None:
+                continue
+            try:
+                grades[grade_index][cube_index] = float(raw_price) / PRICE_DIVISOR
+            except (TypeError, ValueError):
+                continue
+    return grades
+
+
 def parse_latest_payload(item_id: int, payload: dict[str, Any]) -> dict[str, Any]:
     """Parse the legacy, unauthenticated `enhance-price/latest` response.
 
@@ -186,6 +222,7 @@ def parse_latest_payload(item_id: int, payload: dict[str, Any]) -> dict[str, Any
         "latestUpdatedAt": payload.get("latestUpdatedAt"),
         "prices": prices,
         "cubes": [None] * CUBE_COUNT,
+        "cubeGrades": [[None] * CUBE_COUNT for _ in cube.CUBE_GRADE_KEYS],  # IMPL_PLAN_SH70
         "cubeOrder": list(cube.CUBE_SUB_TYPES),
         # IMPL_PLAN_SH69: the legacy upstream carries no `endDate`.
         "nextUpdateAt": None,
@@ -255,6 +292,7 @@ def parse_openapi_payload(item_id: int, payload: dict[str, Any]) -> dict[str, An
         "latestUpdatedAt": latest_updated_at,
         "prices": prices,
         "cubes": parse_potential_cubes(payload),
+        "cubeGrades": parse_potential_grades(payload),  # IMPL_PLAN_SH70
         "cubeOrder": list(cube.CUBE_SUB_TYPES),
         "nextUpdateAt": next_update_at,
     }

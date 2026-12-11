@@ -35,3 +35,12 @@ CUBE_ITEM_ID_BY_SUB_TYPE: dict[str, int] = {
     "ADDITIONAL": 5062500,
     "WHITE_ADDITIONAL": 5062503,
 }
+
+# IMPL_PLAN_SH70 §2-1: since the 2026-12-10 revamp the cube price is split by
+# potential grade. `data.currentPrices.potentialGrades[<cube itemId>].byGrade`
+# is keyed "1".."4"; this tuple is the one place that fixes the key order and
+# which grade each key is (index-aligned: rare, epic, unique, legendary). "1"
+# and "2" were confirmed against the public API; "3"/"4" are checked live
+# (plan §4 criterion 2).
+CUBE_GRADE_KEYS: tuple[str, ...] = ("1", "2", "3", "4")
+CUBE_GRADE_NAMES: tuple[str, ...] = ("RARE", "EPIC", "UNIQUE", "LEGENDARY")

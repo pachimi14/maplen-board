@@ -115,6 +115,7 @@ def test_latest_root_keys_match_contract(_env: Path) -> None:
                 "latestUpdatedAt": "2026-08-05T01:40:00Z",
                 "prices": [999.0] + [None] * 21,
                 "cubes": [1.0, 2.0, None, None],
+                "cubeGrades": [[1.0, 2.0, None, None]] * 4,
                 "cubeOrder": ["RED", "BLACK", "ADDITIONAL", "WHITE_ADDITIONAL"],
                 "nextUpdateAt": "2026-12-24T00:00:00Z",
             }

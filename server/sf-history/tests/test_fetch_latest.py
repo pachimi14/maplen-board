@@ -360,3 +360,55 @@ def test_different_item_ids_do_not_block_each_other() -> None:
     cache.get(1002)
 
     assert cache.upstream_call_count == 2
+
+
+# --- IMPL_PLAN_SH70 §2-1: `cubeGrades` from `data.currentPrices.potentialGrades`. ---
+
+
+def _grade_entry(price: float) -> dict[str, Any]:
+    return {"currentPrice": {"price": str(int(price * fetch_latest.PRICE_DIVISOR)), "startDate": "2026-12-10T00:00:00Z"}}
+
+
+def _grades_payload() -> dict[str, Any]:
+    payload = _openapi_payload({0: 1.0})
+    payload["data"]["currentPrices"]["potentialGrades"] = {
+        "5062009": {"byGrade": {"1": _grade_entry(46400), "2": _grade_entry(53400), "3": _grade_entry(85800), "4": _grade_entry(133170)}},
+        "5062010": {"byGrade": {"1": _grade_entry(85200), "2": _grade_entry(97900), "3": _grade_entry(157500), "4": _grade_entry(244490)}},
+        "5062500": {"byGrade": {"1": _grade_entry(90300), "2": _grade_entry(103800), "3": _grade_entry(166900), "4": _grade_entry(247830)}},
+        "5062503": {"byGrade": {"1": _grade_entry(112800), "2": _grade_entry(129800), "3": _grade_entry(208600), "4": _grade_entry(323840)}},
+    }
+    return payload
+
+
+def test_parse_openapi_payload_cube_grades_is_grade_by_cube() -> None:
+    result = fetch_latest.parse_openapi_payload(1012757, _grades_payload())
+    grades = result["cubeGrades"]
+    assert len(grades) == 4 and all(len(row) == 4 for row in grades)
+    assert grades[0] == [pytest.approx(46400), pytest.approx(85200), pytest.approx(90300), pytest.approx(112800)]
+    assert grades[3] == [pytest.approx(133170), pytest.approx(244490), pytest.approx(247830), pytest.approx(323840)]
+    assert result["cubeOrder"] == ["RED", "BLACK", "ADDITIONAL", "WHITE_ADDITIONAL"]
+
+
+def test_parse_openapi_payload_cube_grades_missing_slots_are_none() -> None:
+    payload = _grades_payload()
+    del payload["data"]["currentPrices"]["potentialGrades"]["5062010"]  # a whole cube absent
+    del payload["data"]["currentPrices"]["potentialGrades"]["5062009"]["byGrade"]["3"]  # one grade absent
+    payload["data"]["currentPrices"]["potentialGrades"]["5062500"]["byGrade"]["2"] = {"currentPrice": {}}  # no price
+    grades = fetch_latest.parse_openapi_payload(1, payload)["cubeGrades"]
+    assert grades[2][0] is None and grades[0][0] == pytest.approx(46400)
+    assert [row[1] for row in grades] == [None, None, None, None]
+    assert grades[1][2] is None and grades[1][3] == pytest.approx(129800)
+
+
+def test_parse_openapi_payload_without_potential_grades_is_all_none_and_keeps_the_rest() -> None:
+    result = fetch_latest.parse_openapi_payload(1, _openapi_payload({0: 100.0}))
+    assert result["cubeGrades"] == [[None] * 4] * 4
+    assert result["prices"][0] == pytest.approx(100.0)
+
+
+def test_parse_latest_payload_cube_grades_are_all_none() -> None:
+    result = fetch_latest.parse_latest_payload(1, _star_force_payload({0: 1.0}))
+    assert result["cubeGrades"] == [[None] * 4] * 4
+    # independent rows: mutating one must not leak into another.
+    result["cubeGrades"][0][0] = 1.0
+    assert result["cubeGrades"][1][0] is None
