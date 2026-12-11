@@ -667,6 +667,7 @@
     },
     "period": {
       "label": "Khoảng thời gian",
+      "compareLabel": "Kỳ so sánh (trước đợt đại tu)",
       "d7": "7 ngày",
       "d14": "14 ngày",
       "d30": "30 ngày",
@@ -689,29 +690,38 @@
       "percentileHighest": "Đắt nhất trong kỳ này",
       "noConfirmedData": "Không có dữ liệu đã xác nhận trong kỳ này"
     },
+    "now": {
+      "title": "{{name}} ☆{{start}}→☆{{target}}: chi phí kỳ vọng hiện tại",
+      "vsHigher": "Cao hơn {{percent}}% so với trung bình {{days}} ngày cuối trước đợt đại tu ({{average}})",
+      "vsLower": "Thấp hơn {{percent}}% so với trung bình {{days}} ngày cuối trước đợt đại tu ({{average}})",
+      "vsSame": "Gần bằng trung bình {{days}} ngày cuối trước đợt đại tu ({{average}})",
+      "untilNext": "Giá này không đổi cho đến {{date}}"
+    },
+    "range": {
+      "title": "Trong khoảng {{days}} ngày cuối trước đợt đại tu ({{from}} – {{to}})",
+      "low": "Thấp nhất {{value}}",
+      "average": "Trung bình {{value}}",
+      "high": "Cao nhất {{value}}",
+      "now": "Hiện tại",
+      "aboveHigh": "{{ratio}} lần mức cao nhất",
+      "belowLow": "{{ratio}} lần mức thấp nhất"
+    },
     "priceTable": {
       "title": "Chi phí mỗi sao",
       "star": "Sao",
       "price": "Giá (NESO)"
     },
     "premium": {
-      "title": "Bậc premium",
+      "title": "Nếu có premium ở lần cập nhật tới",
+      "hint": "Hệ số premium được nhân vào giá từ ☆15 trở lên.",
+      "rowCurrent": "Giá hiện tại",
+      "currentMark": "Hiện tại",
       "tierLower": "☆15–19",
       "tierUpper": "☆20+",
-      "current": "Hiện tại",
-      "selectedExpected": "Kỳ vọng ở các bậc đã chọn",
-      "nextUpdate": "Lần cập nhật giá tiếp theo: {{date}}",
       "derivedNote": "Các bậc được suy ra từ giá hiện tại (không phải hiển thị chính thức).",
       "announcedNote": "+25% và +30% dùng hệ số đã công bố (chưa thấy trong giá thực tế).",
       "unknown": "Không xác định được bậc premium nên không hiển thị số liệu theo bậc.",
       "tableNote": "Đang hiển thị giá ở các bậc đã chọn."
-    },
-    "levels": {
-      "lineLabel": "Hiện tại {{value}}",
-      "legendCurrent": "Đường xanh: hiện tại {{value}}",
-      "legendCurrentStep": "Đường xanh: hiện tại {{value}} ({{step}})",
-      "legendTiers": "Đường chấm: {{tiers}}",
-      "note": "Đường biểu diễn chi phí kỳ vọng theo quy tắc trước đợt đại tu 2026-12-10, trong số ngày đã chọn ngay trước đó. Trung bình, cao nhất, thấp nhất và vị trí hiện tại cũng được tính trong khoảng này. Đường ngang xanh là chi phí kỳ vọng theo giá hôm nay; các đường chấm là chi phí kỳ vọng khi ☆15–19 và ☆20+ cùng ở từng bậc premium."
     },
     "chart": {
       "legendExpected": "Kỳ vọng",
@@ -725,6 +735,13 @@
       "filledBandLegend": "Vùng tô nền đánh dấu các điểm thuộc khoảng giá vẫn đang hình thành.",
       "provisionalLegend": "Đoạn nét đứt là giá trị tạm thời của nến 4 giờ hiện tại, khoảng này chưa kết thúc.",
       "revampLegend": "Đường dọc đánh dấu đợt đại tu cường hóa ngày 2026-12-10. Giá trị trước đường dùng quy tắc lúc đó; giá trị từ đường trở đi dùng quy tắc hiện tại.",
+      "postNow": "Hiện tại {{value}}",
+      "postNowAbove": "↑ Hiện tại {{value}} ({{ratio}} lần mức cao nhất trước đại tu)",
+      "postNowBelow": "↓ Hiện tại {{value}} ({{ratio}} lần mức thấp nhất trước đại tu)",
+      "revampMarker": "Đại tu {{date}}",
+      "legendPre": "Xanh nhạt: chi phí kỳ vọng theo quy tắc trước đại tu",
+      "legendPost": "Xanh dương: sau đại tu (giá hiện tại)",
+      "tooltipPostRevamp": "Từ {{date}} · chi phí kỳ vọng sau đại tu",
       "loadError": "Không thể tải lịch sử giá. Vui lòng tải lại sau.",
       "noPreRevamp": "Trang bị và khoảng sao này không có lịch sử trước đợt đại tu 2026-12-10. Xem các thẻ phía trên để biết chi phí kỳ vọng theo giá hôm nay.",
       "empty": "Không có dữ liệu để hiển thị"

@@ -4,9 +4,10 @@ import { useTranslation } from "../i18n/I18nContext.jsx";
 import { useDashboardStore } from "../taskManager/storage/useDashboardStore.js";
 import { setDashboardThemeColor, setDashboardThemeDepth } from "../taskManager/domain/dashboardModel.js";
 import { sfHistorySource } from "./integrations/sfHistorySource.js";
-import { computeCurrentExpected, DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, selectInitialItem } from "./domain/series.js";
+import { DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, PERIOD_DAYS, selectInitialItem } from "./domain/series.js";
 import { buildScreenModel, isRangeReady } from "./domain/viewModel.js";
 import { detectPremiumSteps, swapPremiumPrices } from "./domain/premium.js";
+import { pickForRow, premiumStepLabel } from "./domain/postRevamp.js";
 import { reconcilePremiumPick } from "./domain/premiumPick.js";
 import { formatBandRange, formatFormingBandRanges, formatTimestamp, formatTooltipDate, groupFilledBands } from "./domain/format.js";
 import { guessPrefetchItemId, resolveCarriedSelection } from "./domain/selectionCarry.js";
@@ -17,9 +18,10 @@ import EquipmentSetPicker from "./components/EquipmentSetPicker.jsx";
 import StarRangeSelector from "./components/StarRangeSelector.jsx";
 import PeriodTabs from "./components/PeriodTabs.jsx";
 import SfHistoryChart from "./components/SfHistoryChart.jsx";
-import SummaryCards from "./components/SummaryCards.jsx";
+import ConclusionCard from "./components/ConclusionCard.jsx";
+import RangeBarCard from "./components/RangeBarCard.jsx";
 import StepPriceTable from "./components/StepPriceTable.jsx";
-import PremiumPanel from "./components/PremiumPanel.jsx";
+import PremiumTable from "./components/PremiumTable.jsx";
 import "./sfhistory.css";
 
 /**
@@ -203,7 +205,7 @@ export default function SfHistoryRoot() {
   // IMPL_PLAN_SH29 §4: `fullSeries` is no longer read here -- WeekdayHeatmap
   // now takes `periodSeries` (see below) -- `buildScreenModel` still returns
   // it (viewModel.js untouched; other future call sites may still want it).
-  const { periodSeries, chartSeries, stats, currentExpected, percentile, filledBands, levels, hasPreRevampHistory } = useMemo(
+  const { periodSeries, chartSeries, stats, currentExpected, percentile, filledBands, postColumns, premiumTable, hasPreRevampHistory } = useMemo(
     () => buildScreenModel({ range, period, pricesState, latestState }),
     [range, period, pricesState, latestState],
   );
@@ -261,12 +263,23 @@ export default function SfHistoryRoot() {
   );
   const showPremiumPanel = premiumSteps != null && isRangeReady(range) && range.targetStar >= 16;
   const premiumPrices = premiumChanged ? swapPremiumPrices(latestState.prices, premiumSteps, premiumSelected) : null;
-  const premiumUpperNeeded = isRangeReady(range) && range.targetStar > 20 && premiumSteps?.hasUpper;
-  const premiumExpected = showPremiumPanel && premiumSteps.lower != null && !(premiumUpperNeeded && premiumSteps.upper == null)
-    ? (premiumChanged
-      ? computeCurrentExpected(premiumPrices, range.startStar, range.targetStar, { revamp: true })
-      : currentExpected)
-    : null;
+
+  // IMPL_PLAN_SH75 §2-4: what the chart draws after the revamp line -- the
+  // blue price columns and the premium-step dots (the steps that differ from
+  // the current price; same `drawn` test `buildPremiumTiers` has always used).
+  const postRevamp = useMemo(
+    () => (postColumns.length
+      ? {
+        columns: postColumns,
+        tiers: (premiumTable?.steps ?? [])
+          .filter((row) => row.value != null && !row.isCurrent)
+          .map((row) => ({ label: premiumStepLabel(row.step), value: row.value })),
+      }
+      : undefined),
+    [postColumns, premiumTable],
+  );
+  const pricesReady = pricesState.status === "ready";
+  const showHistory = pricesReady && hasPreRevampHistory;
 
   return (
     <div className="site-theme sfh-root min-h-screen">
@@ -314,7 +327,19 @@ export default function SfHistoryRoot() {
               />
             </div>
 
-            <PeriodTabs value={period} onChange={setPeriod} />
+            {/* IMPL_PLAN_SH75 §2-1: the conclusion first -- today's expected cost,
+                how it compares with the pre-revamp average, until when it holds. */}
+            <ConclusionCard
+              name={selectedAlias?.itemName ?? selectedItem.itemName}
+              startStar={range.startStar}
+              targetStar={range.targetStar}
+              currentStatus={latestState.status}
+              currentExpected={currentExpected}
+              currentUpdatedAt={latestState.latestUpdatedAt}
+              nextUpdateAt={latestState.nextUpdateAt}
+              average={showHistory && stats.count > 0 ? stats.average : null}
+              days={showHistory ? PERIOD_DAYS[period] : null}
+            />
 
             {/* IMPL_PLAN_SH36 §4: states ONLY which ☆ ranges are currently
                 price-forming -- no evaluation/warning/recommendation wording
@@ -341,56 +366,54 @@ export default function SfHistoryRoot() {
               </div>
             ) : null}
 
-            <SummaryCards
-              currentStatus={latestState.status}
-              currentExpected={currentExpected}
-              currentUpdatedAt={latestState.latestUpdatedAt}
-              dataEndDate={pricesState.endDate}
-              stats={stats}
-              percentile={percentile}
-            />
+            {/* IMPL_PLAN_SH75 §2-2/§2-3/§2-6: the comparison period, the width
+                card and the chart exist only for ranges that have history from
+                before the revamp. */}
+            {pricesState.status === "error" ? (
+              <div className="sfh-summary-card">
+                <p className="py-8 text-center text-sm text-amber-400">{t("sfhistory.chart.loadError")}</p>
+              </div>
+            ) : !pricesReady ? (
+              <div className="sfh-summary-card">
+                <p className="py-8 text-center text-sm text-slate-500">{t("sfhistory.loading")}</p>
+              </div>
+            ) : hasPreRevampHistory ? (
+              <>
+                <PeriodTabs value={period} onChange={setPeriod} label={t("sfhistory.period.compareLabel")} />
+                {latestState.status === "ready" && currentExpected != null && stats.count > 0 ? (
+                  <RangeBarCard
+                    days={PERIOD_DAYS[period]}
+                    from={chartSeries[0].date}
+                    to={chartSeries[chartSeries.length - 1].date}
+                    stats={stats}
+                    current={currentExpected}
+                    percentile={percentile}
+                  />
+                ) : null}
+                <div className="sfh-summary-card">
+                  {/* IMPL_PLAN_SH38 §1/§2: `filledBands` (already scoped to the
+                      selected range by `buildScreenModel`) shades the matching
+                      x-range. IMPL_PLAN_SH75 §2-4: the light-blue line is the
+                      pre-revamp history; the blue line exists only to the right
+                      of the revamp line (`postRevamp`). */}
+                  <SfHistoryChart series={chartSeries} average={stats.average} filledBands={filledBands} postRevamp={postRevamp} />
+                </div>
+              </>
+            ) : (
+              <p className="py-2 text-sm text-slate-500">{t("sfhistory.chart.noPreRevamp")}</p>
+            )}
 
             {showPremiumPanel ? (
-              <PremiumPanel
+              <PremiumTable
+                table={premiumTable}
                 steps={premiumSteps}
                 selected={premiumSelected}
-                targetStar={range.targetStar}
-                selectedExpected={premiumExpected}
-                nextUpdateAt={latestState.nextUpdateAt}
-                onChange={(next) => setPremiumPick({ key: premiumKey, lower: next.lower, upper: next.upper })}
+                onPick={(rowKey) => {
+                  const next = pickForRow(premiumSteps, rowKey);
+                  setPremiumPick({ key: premiumKey, lower: next.lower, upper: next.upper });
+                }}
               />
             ) : null}
-
-            <div className="sfh-summary-card">
-              {pricesState.status === "error" ? (
-                <p className="py-8 text-center text-sm text-amber-400">{t("sfhistory.chart.loadError")}</p>
-              ) : pricesState.status !== "ready" ? (
-                <p className="py-8 text-center text-sm text-slate-500">{t("sfhistory.loading")}</p>
-              ) : (
-                // IMPL_PLAN_SH38 §1/§2: `filledBands` -- already scoped to
-                // the currently selected star range by `buildScreenModel`
-                // above (unchanged, same value `filledBandNotes` already
-                // reads) -- is now ALSO passed straight through to the
-                // chart so it can shade the matching x-range
-                // (`domain/chartColumns.js#filledBandRange`). This is the
-                // one line SfHistoryRoot.jsx needed to add for the plan's
-                // (a)/(b)/(e) acceptance criteria: no other logic in this
-                // file changes -- `filledBands` was already computed here
-                // (used by `filledBandNotes` two lines above) and was
-                // simply never threaded down to the chart before this.
-                // IMPL_PLAN_SH74 §2: the line is the pre-revamp history only; the
-                // current price and the premium steps are horizontal lines
-                // (`levels`). No vertical revamp line / legend on this tab.
-                hasPreRevampHistory ? (
-                  <>
-                    <SfHistoryChart series={chartSeries} average={stats.average} filledBands={filledBands} levels={levels ?? undefined} />
-                    <p className="mt-1 text-xs text-slate-500">{t("sfhistory.levels.note")}</p>
-                  </>
-                ) : (
-                  <p className="py-8 text-center text-sm text-slate-500">{t("sfhistory.chart.noPreRevamp")}</p>
-                )
-              )}
-            </div>
 
             {/* IMPL_PLAN_SH63 D5: per-star price table below the chart. Reads the
                 same `latestState` the current-value card uses (no extra request);

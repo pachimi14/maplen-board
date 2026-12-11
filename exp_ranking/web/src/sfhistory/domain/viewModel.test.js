@@ -288,7 +288,7 @@ describe("buildScreenModel revamp switch (IMPL_PLAN_SH62)", () => {
   });
 });
 
-describe("buildScreenModel pre-revamp line and price levels (IMPL_PLAN_SH74)", () => {
+describe("buildScreenModel pre-revamp line and post-revamp columns (IMPL_PLAN_SH74/SH75)", () => {
   const twilight = reference.equipment["1012757"].prices;
   const staff = reference.equipment["1382265"].prices;
   const HOUR = 3_600_000;
@@ -337,28 +337,38 @@ describe("buildScreenModel pre-revamp line and price levels (IMPL_PLAN_SH74)", (
     expect(holey.hasPreRevampHistory).toBe(false);
   });
 
-  it("levels: current = the current value; Twilight draws +0/+10/+25/+30 (+15% is the current step, not drawn)", () => {
+  it("post-revamp columns: one period (all post rows share a price) -> ceil(n / 4) columns, all at the current value", () => {
     const model = build(mixed(twilight));
-    expect(model.levels.current).toBe(model.currentExpected);
-    expect(model.levels.currentStepLabel).toBe("+15%");
-    expect(model.levels.tiers.map((tier) => tier.label)).toEqual(["+0%", "+10%", "+25%", "+30%"]);
-    expect(model.levels.tiers.every((tier, k, all) => k === 0 || all[k - 1].value < tier.value)).toBe(true);
+    expect(model.postPeriods).toEqual([{ start: "2026-12-10T00:00:00Z", value: model.currentExpected }]);
+    expect(model.postColumns).toHaveLength(Math.ceil(model.chartSeries.length / 4));
+    expect(model.postColumns.every((column) => column.value === model.currentExpected)).toBe(true);
   });
 
-  it("levels: Staff (step +0%) does not draw +0%; target <= 15 -> only the current line; no current value -> null", () => {
-    const staffModel = build(mixed(staff), { latest: staff });
-    expect(staffModel.levels.currentStepLabel).toBe("+0%");
-    expect(staffModel.levels.tiers.map((tier) => tier.label)).toEqual(["+10%", "+15%", "+25%", "+30%"]);
-    const low = build(mixed(twilight), { range: { startStar: 0, targetStar: 15 } });
-    expect(low.levels).toEqual({ current: low.currentExpected, currentStepLabel: null, tiers: [] });
+  it("post-revamp columns: none without a current value, and none when the pre-revamp line is not drawn", () => {
     const noLatest = buildScreenModel({ range: { startStar: 0, targetStar: 22 }, period: "30D", pricesState: { status: "ready", points: mixed(twilight) }, latestState: { status: "loading" } });
-    expect(noLatest.levels).toBeNull();
+    expect(noLatest.postPeriods).toEqual([]);
+    expect(noLatest.postColumns).toEqual([]);
+    expect(noLatest.premiumTable).toBeNull();
+    const postOnly = build(run(10, "2026-12-10T00:00:00Z", twilight));
+    expect(postOnly.postPeriods).toHaveLength(1);
+    expect(postOnly.postColumns).toEqual([]);
+  });
+
+  it("premium table: Twilight sits on +15%; Staff-like prices (+0%) mark +0%; target <= 15 -> none", () => {
+    const model = build(mixed(twilight));
+    expect(model.premiumTable.current.label).toEqual({ kind: "same", step: 2 });
+    expect(model.premiumTable.steps.filter((row) => row.isCurrent).map((row) => row.step)).toEqual([2]);
+    expect(model.premiumTable.steps[2].value).toBe(model.currentExpected);
+    const staffModel = build(mixed(staff), { latest: staff });
+    expect(staffModel.premiumTable.steps.filter((row) => row.isCurrent).map((row) => row.step)).toEqual([0]);
+    expect(build(mixed(twilight), { range: { startStar: 0, targetStar: 15 } }).premiumTable).toBeNull();
   });
 
   it("prices not ready -> empty", () => {
     const idle = buildScreenModel({ range: { startStar: 0, targetStar: 22 }, period: "30D", pricesState: { status: "loading" }, latestState: null });
     expect(idle.chartSeries).toEqual([]);
     expect(idle.hasPreRevampHistory).toBe(false);
-    expect(idle.levels).toBeNull();
+    expect(idle.postColumns).toEqual([]);
+    expect(idle.premiumTable).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLevelLines, extraTooltipPoint, mergeExtraSeriesColumns, shouldShowRevampLegend } from "./SfHistoryChart.jsx";
+import { buildPostModel, buildPostRows, extraTooltipPoint, mergeExtraSeriesColumns, shouldShowRevampLegend } from "./SfHistoryChart.jsx";
 import { withChartColumns } from "../domain/chartColumns.js";
 
 // IMPL_PLAN_SH44 §2-2/(j): unit coverage for the one new piece of logic
@@ -141,22 +141,53 @@ describe("shouldShowRevampLegend", () => {
   });
 });
 
-// IMPL_PLAN_SH74 §2-2: horizontal lines are drawn only when the caller passes
-// `levels`; every other caller gets no extra line.
-describe("buildLevelLines", () => {
-  it("no levels -> no lines (Cube tab, new equipment page)", () => {
-    expect(buildLevelLines(undefined)).toEqual([]);
-    expect(buildLevelLines(null)).toEqual([]);
+// IMPL_PLAN_SH75 §2-4: the post-revamp part of the SF tab's chart. The Cube /
+// new-equipment callers pass no `postRevamp` and get no extra rows.
+describe("buildPostModel", () => {
+  const pre = [100, 150, 200].map((expected, i) => ({ date: `d${i}`, expected }));
+  const col = (key, value, first = false, periodIndex = 0, start = "2026-12-10T00:00:00Z") => ({ key, periodIndex, first, start, value });
+
+  it("no postRevamp columns / no pre-revamp values -> null", () => {
+    expect(buildPostModel({ columns: [] }, pre)).toBeNull();
+    expect(buildPostModel(undefined, pre)).toBeNull();
+    expect(buildPostModel({ columns: [col("post:0:0", 5, true)] }, [{ date: "x", expected: null }])).toBeNull();
   });
 
-  it("tiers first in the given order, the current price last (drawn on top)", () => {
-    const lines = buildLevelLines({ current: 5, currentStepLabel: "+0%", tiers: [{ label: "+10%", value: 6 }, { label: "+15%", value: 7 }] });
-    expect(lines.map((line) => [line.kind, line.y, line.label])).toEqual([["tier", 6, "+10%"], ["tier", 7, "+15%"], ["current", 5, null]]);
-    expect(new Set(lines.map((line) => line.key)).size).toBe(3);
+  it("inside the band: plotted as is, the axis covers it, the dots inside the axis stay", () => {
+    const model = buildPostModel({ columns: [col("post:0:0", 230, true), col("post:0:1", 230)], tiers: [{ label: "+10%", value: 250 }, { label: "+30%", value: 900 }] }, pre);
+    expect(model.rows.map((row) => row.postValue)).toEqual([230, 230]);
+    expect(model.current).toEqual({ value: 230, placement: "in", plotted: 230 });
+    expect(model.axis.max).toBeGreaterThanOrEqual(250);
+    expect(model.tiers.map((tier) => tier.label)).toEqual(["+10%"]);
+    expect(model.revampKey).toBe("post:0:0");
+    expect(model.lastKey).toBe("post:0:1");
   });
 
-  it("no tiers (steps unknown) -> only the current line; non-finite values are skipped", () => {
-    expect(buildLevelLines({ current: 5, tiers: [] }).map((line) => line.kind)).toEqual(["current"]);
-    expect(buildLevelLines({ current: null, tiers: [{ label: "+10%", value: NaN }, { label: "+15%", value: 7 }] }).map((line) => line.y)).toEqual([7]);
+  it("above the band: the line is pinned to the axis top, the axis is not widened, the raw value stays for the tooltip", () => {
+    const model = buildPostModel({ columns: [col("post:0:0", 900, true), col("post:0:1", 900)], tiers: [{ label: "+10%", value: 990 }] }, pre);
+    expect(model.current.placement).toBe("high");
+    expect(model.rows.every((row) => row.postValue === model.axis.max && row.postRaw === 900)).toBe(true);
+    expect(model.axis.max).toBeLessThanOrEqual(300);
+    expect(model.tiers).toEqual([]);
+  });
+
+  it("below the band: pinned to the axis bottom", () => {
+    const model = buildPostModel({ columns: [col("post:0:0", 5, true)], tiers: [] }, pre);
+    expect(model.current.placement).toBe("low");
+    expect(model.rows[0].postValue).toBe(model.axis.min);
+  });
+
+  it("2nd+ price periods are listed (axis label), the 1st is not", () => {
+    const model = buildPostModel({ columns: [col("post:0:0", 220, true), col("post:1:0", 240, true, 1, "2026-12-24T00:00:00Z"), col("post:1:1", 240, false, 1, "2026-12-24T00:00:00Z")], tiers: [] }, pre);
+    expect(model.periodStarts).toEqual([{ key: "post:1:0", start: "2026-12-24T00:00:00Z" }]);
+    expect(model.current.value).toBe(240);
+  });
+});
+
+describe("buildPostRows", () => {
+  it("one unique axis key per column; the period start is the row date", () => {
+    const rows = buildPostRows([{ key: "post:0:0", periodIndex: 0, first: true, start: "S", value: 7 }, { key: "post:0:1", periodIndex: 0, first: false, start: "S", value: 7 }]);
+    expect(rows.map((row) => row.displayDate)).toEqual(["post:0:0", "post:0:1"]);
+    expect(rows.every((row) => row.date === "S" && row.postValue === 7 && row.postStart === "S")).toBe(true);
   });
 });

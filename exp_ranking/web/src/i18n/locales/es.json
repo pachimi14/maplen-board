@@ -667,6 +667,7 @@
     },
     "period": {
       "label": "Período",
+      "compareLabel": "Período de comparación (antes de la renovación)",
       "d7": "7D",
       "d14": "14D",
       "d30": "30D",
@@ -689,29 +690,38 @@
       "percentileHighest": "El más caro de este período",
       "noConfirmedData": "No hay datos confirmados en este período"
     },
+    "now": {
+      "title": "{{name}} ☆{{start}}→☆{{target}}: coste esperado ahora",
+      "vsHigher": "{{percent}}% más caro que la media de los últimos {{days}} días antes de la renovación ({{average}})",
+      "vsLower": "{{percent}}% más barato que la media de los últimos {{days}} días antes de la renovación ({{average}})",
+      "vsSame": "Casi igual que la media de los últimos {{days}} días antes de la renovación ({{average}})",
+      "untilNext": "Este precio no cambia hasta {{date}}"
+    },
+    "range": {
+      "title": "Dentro del rango de los últimos {{days}} días antes de la renovación ({{from}} – {{to}})",
+      "low": "Mínimo {{value}}",
+      "average": "Media {{value}}",
+      "high": "Máximo {{value}}",
+      "now": "Ahora",
+      "aboveHigh": "{{ratio}}× el máximo",
+      "belowLow": "{{ratio}}× el mínimo"
+    },
     "priceTable": {
       "title": "Coste por estrella",
       "star": "Estrella",
       "price": "Precio (NESO)"
     },
     "premium": {
-      "title": "Nivel premium",
+      "title": "Si se aplica un premium en la próxima actualización",
+      "hint": "El multiplicador premium se aplica a los precios de ☆15 en adelante.",
+      "rowCurrent": "Precio actual",
+      "currentMark": "Ahora",
       "tierLower": "☆15–19",
       "tierUpper": "☆20+",
-      "current": "Actual",
-      "selectedExpected": "Coste esperado con los niveles elegidos",
-      "nextUpdate": "Próxima actualización de precios: {{date}}",
       "derivedNote": "Los niveles se deducen de los precios actuales (no es un dato oficial).",
       "announcedNote": "+25% y +30% usan los multiplicadores anunciados (aún no vistos en precios reales).",
       "unknown": "No se pudo determinar el nivel premium, por lo que no se muestran las cifras por nivel.",
       "tableNote": "Mostrando los precios con los niveles elegidos."
-    },
-    "levels": {
-      "lineLabel": "Ahora {{value}}",
-      "legendCurrent": "Línea azul: ahora {{value}}",
-      "legendCurrentStep": "Línea azul: ahora {{value}} ({{step}})",
-      "legendTiers": "Punteadas: {{tiers}}",
-      "note": "La línea muestra el coste esperado con las reglas anteriores a la renovación del 2026-12-10, durante los últimos días elegidos antes de ella. El promedio, el máximo, el mínimo y la posición actual se calculan en el mismo período. La línea horizontal azul es el coste esperado con los precios de hoy; las punteadas son el coste esperado con ☆15–19 y ☆20+ en cada nivel de premium."
     },
     "chart": {
       "legendExpected": "Esperado",
@@ -725,6 +735,13 @@
       "filledBandLegend": "La zona sombreada marca los puntos de un tramo cuyo precio todavía estaba en formación.",
       "provisionalLegend": "El tramo discontinuo es un valor provisional del bloque de 4 horas actual, que todavía no se ha cerrado.",
       "revampLegend": "La línea vertical marca la renovación de la mejora del 2026-12-10. Los valores anteriores a la línea usan las reglas de entonces; los valores desde la línea en adelante usan las reglas actuales.",
+      "postNow": "Ahora {{value}}",
+      "postNowAbove": "↑ Ahora {{value}} ({{ratio}}× el máximo previo a la renovación)",
+      "postNowBelow": "↓ Ahora {{value}} ({{ratio}}× el mínimo previo a la renovación)",
+      "revampMarker": "Renovación {{date}}",
+      "legendPre": "Celeste: coste esperado con las reglas anteriores a la renovación",
+      "legendPost": "Azul: tras la renovación (precio actual)",
+      "tooltipPostRevamp": "Desde {{date}} · coste esperado tras la renovación",
       "loadError": "No se pudo cargar el historial de precios. Vuelve a intentarlo más tarde.",
       "noPreRevamp": "Este equipo y rango no tiene historial anterior a la renovación del 2026-12-10. Consulta las tarjetas de arriba para el coste esperado con los precios de hoy.",
       "empty": "No hay datos para mostrar"

@@ -667,6 +667,7 @@
     },
     "period": {
       "label": "Period",
+      "compareLabel": "Compare with (before the revamp)",
       "d7": "7D",
       "d14": "14D",
       "d30": "30D",
@@ -689,29 +690,38 @@
       "percentileHighest": "The most expensive in this period",
       "noConfirmedData": "No confirmed data in this period"
     },
+    "now": {
+      "title": "{{name}} ☆{{start}}→☆{{target}}: expected cost now",
+      "vsHigher": "{{percent}}% higher than the average of the last {{days}} days before the revamp ({{average}})",
+      "vsLower": "{{percent}}% lower than the average of the last {{days}} days before the revamp ({{average}})",
+      "vsSame": "About the same as the average of the last {{days}} days before the revamp ({{average}})",
+      "untilNext": "This price stays the same until {{date}}"
+    },
+    "range": {
+      "title": "Within the range of the last {{days}} days before the revamp ({{from}} – {{to}})",
+      "low": "Low {{value}}",
+      "average": "Average {{value}}",
+      "high": "High {{value}}",
+      "now": "Now",
+      "aboveHigh": "{{ratio}}× the high",
+      "belowLow": "{{ratio}}× the low"
+    },
     "priceTable": {
       "title": "Cost per star",
       "star": "Star",
       "price": "Price (NESO)"
     },
     "premium": {
-      "title": "Premium step",
+      "title": "If a premium is added at the next update",
+      "hint": "The premium multiplier applies to the prices of ☆15 and above.",
+      "rowCurrent": "Current price",
+      "currentMark": "Now",
       "tierLower": "☆15–19",
       "tierUpper": "☆20+",
-      "current": "Current",
-      "selectedExpected": "Expected cost at the selected steps",
-      "nextUpdate": "Next price update: {{date}}",
       "derivedNote": "Steps are derived from current prices (not an official display).",
       "announcedNote": "+25% and +30% use the announced multipliers (not yet seen in actual prices).",
       "unknown": "The premium step could not be determined, so per-step figures are not shown.",
       "tableNote": "Showing prices at the selected steps."
-    },
-    "levels": {
-      "lineLabel": "Now {{value}}",
-      "legendCurrent": "Blue line: now {{value}}",
-      "legendCurrentStep": "Blue line: now {{value}} ({{step}})",
-      "legendTiers": "Dotted: {{tiers}}",
-      "note": "The line shows the expected cost under the rules before the 2026-12-10 revamp, over the last selected number of days before it. The average, high, low and current position are computed over the same period. The blue horizontal line is the expected cost at today's prices; the dotted lines are the expected cost with ☆15–19 and ☆20+ set to each premium step."
     },
     "chart": {
       "legendExpected": "Expected",
@@ -725,6 +735,13 @@
       "filledBandLegend": "The shaded region marks points from a span whose price was still forming.",
       "provisionalLegend": "The dashed segment is a provisional value for the current, still-open 4-hour bucket.",
       "revampLegend": "The vertical line marks the 2026-12-10 enhancement revamp. Values before it use the rules of that time; values from it onward use the current rules.",
+      "postNow": "Now {{value}}",
+      "postNowAbove": "↑ Now {{value}} ({{ratio}}× the pre-revamp high)",
+      "postNowBelow": "↓ Now {{value}} ({{ratio}}× the pre-revamp low)",
+      "revampMarker": "{{date}} revamp",
+      "legendPre": "Light blue: expected cost under the pre-revamp rules",
+      "legendPost": "Blue: after the revamp (current price)",
+      "tooltipPostRevamp": "From {{date}} · expected cost after the revamp",
       "loadError": "Could not load the price history. Please reload later.",
       "noPreRevamp": "This equipment and range has no history from before the 2026-12-10 revamp. See the cards above for the expected cost at today's prices.",
       "empty": "No data to display"

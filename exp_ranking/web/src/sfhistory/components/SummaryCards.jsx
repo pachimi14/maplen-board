@@ -23,7 +23,7 @@ function SummaryCard({ label, value, title, tone = "", stamp }) {
 // "最も安い" / "最も高い" wording the user asked for -- this component only
 // picks which of the three i18n keys to render, it does not compute
 // anything itself.
-function percentileText(t, percentile) {
+export function percentileText(t, percentile) {
   const described = describeCurrentPercentile(percentile);
   if (described == null) return "--";
   if (described.kind === "lowest") return t("sfhistory.summary.percentileLowest");

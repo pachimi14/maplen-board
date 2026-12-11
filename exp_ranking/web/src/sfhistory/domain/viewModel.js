@@ -16,35 +16,9 @@ import { buildExpectedSeries, computeCurrentExpected, computeStats, currentPerce
 import { fillLeadingPriceGaps } from "./priceGapFill.js";
 import { requiredPriceStars } from "../starforce.js";
 import { REVAMP_AT } from "../starforceRevamp.js";
-import { buildPremiumTiers, detectPremiumSteps, PREMIUM_MULTIPLIERS, UPPER_BAND_START } from "./premium.js";
+import { buildPostColumns, buildPostRevampPeriods, buildPremiumTable } from "./postRevamp.js";
 
 const REVAMP_AT_MS = Date.parse(REVAMP_AT);
-const stepLabel = (step) => `+${Math.round((PREMIUM_MULTIPLIERS[step] - 1) * 100)}%`;
-
-/**
- * IMPL_PLAN_SH74 §2-2: the horizontal lines drawn over the SF chart.
- * `current` = today's expected cost (the current-value card's number);
- * `tiers` = the premium steps whose line is drawn (`buildPremiumTiers`'s
- * `drawn`, lowest first) -- empty when the steps cannot be determined or the
- * range does not use premium steps. `currentStepLabel` is set only when the
- * current price sits on one step for every band the range uses.
- * Returns `null` when there is no current value.
- */
-function buildLevels(latestPrices, range, currentExpected) {
-  if (currentExpected == null) return null;
-  const tiers = buildPremiumTiers(latestPrices, range.startStar, range.targetStar);
-  let currentStepLabel = null;
-  if (tiers) {
-    const steps = detectPremiumSteps(latestPrices);
-    const needsUpper = range.targetStar > UPPER_BAND_START && steps.hasUpper;
-    if (!needsUpper || steps.upper === steps.lower) currentStepLabel = stepLabel(steps.lower);
-  }
-  return {
-    current: currentExpected,
-    currentStepLabel,
-    tiers: tiers ? tiers.values.map((value, step) => ({ label: stepLabel(step), value })).filter((_, step) => tiers.drawn[step]) : [],
-  };
-}
 
 /**
  * `range` is only "ready" to feed into a starforce.js-backed function once
@@ -112,7 +86,15 @@ export function buildScreenModel({ range, period, pricesState, latestState }) {
   const hasPreRevampHistory = chartSeries.some((row) => row.expected != null);
   const chartStats = computeStats(chartSeries);
   const chartPercentile = currentPercentile(chartSeries, currentExpected);
-  const levels = rangeReady && latestState?.status === "ready" ? buildLevels(latestState.prices, range, currentExpected) : null;
+  // IMPL_PLAN_SH75 §2-4/§2-5: the post-revamp price periods (blue line) and the
+  // premium table rows. Only with a current price; the columns only when the
+  // pre-revamp line is drawn (the range has history before the revamp).
+  const hasCurrent = rangeReady && latestState?.status === "ready" && currentExpected != null;
+  const postPeriods = hasCurrent
+    ? buildPostRevampPeriods(fullSeries, currentExpected, { revampAt: REVAMP_AT, currentStart: latestState.latestUpdatedAt })
+    : [];
+  const postColumns = hasPreRevampHistory ? buildPostColumns(postPeriods, chartSeries.length) : [];
+  const premiumTable = hasCurrent ? buildPremiumTable(latestState.prices, range.startStar, range.targetStar, currentExpected) : null;
 
-  return { fullSeries, periodSeries, chartSeries, stats: chartStats, currentExpected, percentile: chartPercentile, filledBands, levels, hasPreRevampHistory };
+  return { fullSeries, periodSeries, chartSeries, stats: chartStats, currentExpected, percentile: chartPercentile, filledBands, postPeriods, postColumns, premiumTable, hasPreRevampHistory };
 }
