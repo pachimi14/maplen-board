@@ -835,6 +835,8 @@
     "cube": "Cube"
   },
   "sfhistoryCube": {
+    "updateTitle": "更新ごとのキューブ価格",
+    "updatePrice": "価格",
     "pageDescription": "装備とキューブの種類を選ぶと、市場価格の推移を確認できます。",
     "cubeType": {
       "label": "キューブ種類"
@@ -854,7 +856,7 @@
     },
     "nowTitle": "{{name}} の {{cube}}({{grade}})の今の価格",
     "legendPre": "改変前の価格({{cube}})",
-    "legendPost": "改変後の今の価格({{grade}})",
+    "legendPost": "改変後の価格({{grade}})",
     "tooltipPost": "{{date}}〜 改変後の価格",
     "legendNow": "今 {{value}}",
     "noPreRevamp": "このキューブには、2026-12-10 の改変より前の履歴がありません。今の価格は上の欄をご覧ください。"

@@ -14,6 +14,7 @@ import {
   buildCubeSeries,
   carryAdditionalCubeTypes,
   currentCubeGradeValue,
+  cubeUpdateSeries,
   preRevampRows,
   resolveCubeColor,
 } from "./domain/cubeSeries.js";
@@ -28,6 +29,9 @@ import CubeGradeSelector from "./components/CubeGradeSelector.jsx";
 import CubeLegend from "./components/CubeLegend.jsx";
 import PeriodTabs from "./components/PeriodTabs.jsx";
 import SfHistoryChart from "./components/SfHistoryChart.jsx";
+import UpdateHistory from "./components/UpdateHistory.jsx";
+import archive from "./data/cubeUpdates.json";
+import { updateHistory } from "./domain/updateHistory.js";
 import ConclusionCard from "./components/ConclusionCard.jsx";
 import RangeBarCard from "./components/RangeBarCard.jsx";
 import WeekdayHeatmap from "./components/WeekdayHeatmap.jsx";
@@ -57,9 +61,8 @@ const WHITE_CUBE_DATA_START = "2026-06-11";
  * IMPL_PLAN_SH70: the screen follows the SF tab (SH-75) -- a conclusion card
  * (today's price of the selected potential grade vs. the pre-revamp average),
  * the pre-revamp range bar, and a chart of the pre-revamp line plus the
- * current price right of the revamp line. Since 2026-12-10 the price differs
- * per grade and is fixed for two weeks, so there is no post-revamp history to
- * draw; the current prices come from `/latest`'s `cubeGrades`.
+ * selected grade's update prices. Historical quotes come from the official
+ * prospective history, with the current quote supplied by /latest.
  *
  * K1 (plan §0): cube prices are raw market prices, never an Expected-cost
  * calculation -- this file never imports `./starforce.js`, directly or
@@ -87,7 +90,7 @@ const WHITE_CUBE_DATA_START = "2026-06-11";
  * for an empty list).
  */
 export default function CubePricesRoot() {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
   // Same shared dashboard theme source as SfHistoryRoot.jsx / DiscoveryRoot.jsx
   // (App.jsx's `usesDashboardTheme` -- see that file's own comment) -- no
@@ -230,8 +233,7 @@ export default function CubePricesRoot() {
     [cubePricesReady, cubePricesState.points, cubePricesState.cubeOrder, cubeType],
   );
   // IMPL_PLAN_SH70 §2-2: the line, the statistics, the range bar and the weekday
-  // heatmap all use the last N days BEFORE the revamp (the price after it is
-  // one fixed value per grade, drawn by `postRevamp` below).
+  // heatmap all use the last N days BEFORE the revamp.
   const periodSeries = useMemo(() => sliceByPeriod(preRevampRows(fullSeries, REVAMP_AT), period), [fullSeries, period]);
   const stats = useMemo(() => computeStats(periodSeries), [periodSeries]);
   const hasPreRevampHistory = periodSeries.some((row) => row.expected != null);
@@ -241,10 +243,15 @@ export default function CubePricesRoot() {
     : null;
   const percentile = useMemo(() => currentPercentile(periodSeries, currentExpected), [periodSeries, currentExpected]);
   const gradeLabel = t(CUBE_GRADE_LABEL_KEYS[grade]);
+  const updates = useMemo(() => {
+    const history = cubeUpdateSeries(archive, selectedItemId, cubeType, grade);
+    return updateHistory(history, currentExpected, latestState.latestUpdatedAt);
+  }, [selectedItemId, cubeType, grade, currentExpected, latestState.latestUpdatedAt]);
   const postRevamp = useMemo(
     () => (hasPreRevampHistory
       ? buildCubePostRevamp(currentExpected, periodSeries.length, {
         revampAt: REVAMP_AT,
+        updates,
         labels: {
           legendPre: t("sfhistoryCube.legendPre", { cube: CUBE_TYPE_DISPLAY_NAMES[cubeType] }),
           legendPost: t("sfhistoryCube.legendPost", { grade: gradeLabel }),
@@ -252,7 +259,7 @@ export default function CubePricesRoot() {
         },
       })
       : undefined),
-    [hasPreRevampHistory, currentExpected, periodSeries.length, cubeType, gradeLabel, t],
+    [hasPreRevampHistory, currentExpected, periodSeries.length, cubeType, gradeLabel, t, updates],
   );
   // "今 {value}" beside every cube name in the legend (selected grade).
   const currentByType = useMemo(() => {
@@ -327,6 +334,7 @@ export default function CubePricesRoot() {
               average={hasPreRevampHistory && stats.count > 0 ? stats.average : null}
               days={hasPreRevampHistory ? PERIOD_DAYS[period] : null}
             />
+            <UpdateHistory rows={updates} language={language} t={t} cube />
 
             <PeriodTabs value={period} onChange={setPeriod} label={t("sfhistory.period.compareLabel")} />
 

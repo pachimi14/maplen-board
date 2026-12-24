@@ -835,6 +835,8 @@
     "cube": "Cube"
   },
   "sfhistoryCube": {
+    "updateTitle": "Giá Cube theo lần cập nhật",
+    "updatePrice": "Giá",
     "pageDescription": "Chọn một trang bị và loại hộp để xem giá thị trường đã thay đổi thế nào.",
     "cubeType": {
       "label": "Loại hộp"
@@ -854,7 +856,7 @@
     },
     "nowTitle": "{{name}}: giá hiện tại của {{cube}} ({{grade}})",
     "legendPre": "Giá trước đợt đại tu ({{cube}})",
-    "legendPost": "Giá hiện tại, sau đại tu ({{grade}})",
+    "legendPost": "Giá sau đại tu ({{grade}})",
     "tooltipPost": "Từ {{date}} · giá sau đại tu",
     "legendNow": "Hiện tại {{value}}",
     "noPreRevamp": "Cube này không có lịch sử trước đợt đại tu ngày 2026-12-10. Xem giá hiện tại ở trên."

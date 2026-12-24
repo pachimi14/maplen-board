@@ -835,6 +835,8 @@
     "cube": "Cube"
   },
   "sfhistoryCube": {
+    "updateTitle": "Precios de cubos por actualización",
+    "updatePrice": "Precio",
     "pageDescription": "Elige un equipo y un tipo de cubo para ver cómo ha evolucionado su precio de mercado.",
     "cubeType": {
       "label": "Tipo de cubo"
@@ -854,7 +856,7 @@
     },
     "nowTitle": "{{name}}: precio actual de {{cube}} ({{grade}})",
     "legendPre": "Precio antes de la renovación ({{cube}})",
-    "legendPost": "Precio actual, tras la renovación ({{grade}})",
+    "legendPost": "Precio tras la renovación ({{grade}})",
     "tooltipPost": "Desde {{date}} · precio tras la renovación",
     "legendNow": "Ahora {{value}}",
     "noPreRevamp": "Este cubo no tiene historial anterior a la renovación del 2026-12-10. Consulta el precio actual arriba."

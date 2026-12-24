@@ -1,3 +1,4 @@
+import { chronologicalPeriods } from "./updateHistory.js";
 // IMPL_PLAN_SH41 §3-1: the ONLY cube-specific code in this feature's
 // statistics path -- everything downstream of this adapter (`sliceByPeriod`/
 // `computeStats`/`currentPercentile`/`describeCurrentPercentile`/
@@ -259,14 +260,20 @@ export function preRevampRows(series, revampAt) {
   return (Array.isArray(series) ? series : []).filter((row) => Date.parse(row.date) < boundary);
 }
 
-/**
- * The `postRevamp` prop of `SfHistoryChart` for the Cube tab: the current price
- * of the selected grade as one price period starting at the revamp (cube prices
- * are fixed for two weeks), over the same `ceil(rows / 4)` columns as the SF
- * tab. No premium tiers. `undefined` without a current price or pre-revamp rows.
- */
-export function buildCubePostRevamp(currentValue, preRowCount, { revampAt, labels } = {}) {
+// History is grade-specific since the revamp. Never use the grade-less
+// /cube-prices series as a substitute for a missing quote.
+export function cubeUpdateSeries(archive, itemId, cubeType, grade) {
+  return archive.updates.flatMap(({ date, prices }) => {
+    const value = currentCubeGradeValue(prices[itemId], archive.cubeOrder, cubeType, grade);
+    return value == null ? [] : [{ date, expected: value }];
+  });
+}
+
+// Updates are newest first, the chart runs from oldest to newest.
+export function buildCubePostRevamp(currentValue, preRowCount, { revampAt, labels, updates } = {}) {
   if (typeof currentValue !== "number" || !Number.isFinite(currentValue) || !(preRowCount > 0)) return undefined;
-  const periods = buildPostRevampPeriods([], currentValue, { revampAt, currentStart: revampAt });
+  const periods = updates?.length
+    ? chronologicalPeriods(updates)
+    : buildPostRevampPeriods([], currentValue, { revampAt, currentStart: revampAt });
   return { columns: buildPostColumns(periods, preRowCount), tiers: [], ...(labels ? { labels } : {}) };
 }

@@ -835,6 +835,8 @@
     "cube": "Cube"
   },
   "sfhistoryCube": {
+    "updateTitle": "Cube prices by update",
+    "updatePrice": "Price",
     "pageDescription": "Pick a piece of gear and a cube type to see how its market price has moved.",
     "cubeType": {
       "label": "Cube Type"
@@ -854,7 +856,7 @@
     },
     "nowTitle": "{{name}}: {{cube}} ({{grade}}) price now",
     "legendPre": "Price before the revamp ({{cube}})",
-    "legendPost": "Price now, after the revamp ({{grade}})",
+    "legendPost": "Price after the revamp ({{grade}})",
     "tooltipPost": "From {{date}} · price after the revamp",
     "legendNow": "Now {{value}}",
     "noPreRevamp": "This cube has no history from before the 2026-12-10 revamp. See the current price above."

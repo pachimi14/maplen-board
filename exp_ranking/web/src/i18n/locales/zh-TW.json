@@ -835,6 +835,8 @@
     "cube": "Cube"
   },
   "sfhistoryCube": {
+    "updateTitle": "各次更新的方塊價格",
+    "updatePrice": "價格",
     "pageDescription": "選擇裝備與魔方種類，即可查看市場價格的走勢。",
     "cubeType": {
       "label": "魔方種類"
@@ -854,7 +856,7 @@
     },
     "nowTitle": "{{name}} 的 {{cube}}({{grade}})目前價格",
     "legendPre": "改版前的價格({{cube}})",
-    "legendPost": "改版後目前的價格({{grade}})",
+    "legendPost": "改版後價格 ({{grade}})",
     "tooltipPost": "{{date}}〜 改版後的價格",
     "legendNow": "現在 {{value}}",
     "noPreRevamp": "此方塊沒有 2026-12-10 改版之前的歷史。目前價格請見上方。"
