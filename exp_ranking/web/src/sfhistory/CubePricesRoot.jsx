@@ -334,7 +334,7 @@ export default function CubePricesRoot() {
               average={hasPreRevampHistory && stats.count > 0 ? stats.average : null}
               days={hasPreRevampHistory ? PERIOD_DAYS[period] : null}
             />
-            <UpdateHistory rows={updates} language={language} t={t} cube />
+            {!hasPreRevampHistory || currentExpected == null ? <UpdateHistory rows={updates} language={language} t={t} cube /> : null}
 
             <PeriodTabs value={period} onChange={setPeriod} label={t("sfhistory.period.compareLabel")} />
 

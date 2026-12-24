@@ -163,18 +163,20 @@ describe("buildPostModel", () => {
     expect(model.lastKey).toBe("post:0:1");
   });
 
-  it("above the band: the line is pinned to the axis top, the axis is not widened, the raw value stays for the tooltip", () => {
-    const model = buildPostModel({ columns: [col("post:0:0", 900, true), col("post:0:1", 900)], tiers: [{ label: "+10%", value: 990 }] }, pre);
-    expect(model.current.placement).toBe("high");
-    expect(model.rows.every((row) => row.postValue === model.axis.max && row.postRaw === 900)).toBe(true);
-    expect(model.axis.max).toBeLessThanOrEqual(300);
-    expect(model.tiers).toEqual([]);
+  it("Berserked: both updates above the old high retain their distinct heights", () => {
+    const values = [1289595535, 1381491230];
+    const columns = values.map((value, i) => col(`post:${i}:0`, value, true, i));
+    const model = buildPostModel({ columns }, [337450000, 789000000].map(expected => ({ expected })));
+    expect(model.axis.max).toBeGreaterThanOrEqual(values[1]);
+    expect(model.rows.map(row => row.postValue)).toEqual(values);
   });
 
-  it("below the band: pinned to the axis bottom", () => {
-    const model = buildPostModel({ columns: [col("post:0:0", 5, true)], tiers: [] }, pre);
-    expect(model.current.placement).toBe("low");
-    expect(model.rows[0].postValue).toBe(model.axis.min);
+  it("includes updates below the old low and a previous price above the old high", () => {
+    const columns = [col("post:0:0", 900, true), col("post:1:0", 5, true, 1)];
+    const model = buildPostModel({ columns }, pre);
+    expect(model.axis.min).toBeLessThanOrEqual(5);
+    expect(model.axis.max).toBeGreaterThanOrEqual(900);
+    expect(model.rows.map(row => row.postValue)).toEqual([900, 5]);
   });
 
   it("2nd+ price periods are listed (axis label), the 1st is not", () => {
@@ -208,19 +210,19 @@ describe("buildPostModel with overlaid extra lines", () => {
     expect(model.current).toEqual(plain.current);
   });
 
-  it("an extra line above the axis extends it but a pinned current price keeps its placement", () => {
+  it("the current price can exceed every comparison line", () => {
     const above = pre.map((row) => ({ ...row, confirmed_X: 400 }));
     const model = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, above);
-    expect(model.current.placement).toBe("high");
+    expect(model.current.placement).toBe("in");
     expect(model.axis.max).toBeGreaterThanOrEqual(400);
-    expect(model.current.plotted).toBe(model.axis.max);
+    expect(model.current.plotted).toBe(model.current.value);
   });
 
-  it("a pinned current price that fits the extended axis is drawn at its real height (Black 30D legendary + White overlay)", () => {
+  it("the plotted value is independent of comparison selection (Black 30D legendary + White overlay)", () => {
     // main range 86,970..185,642 (limit 234,978), current 244,490, White overlay max 218,757 -> axis 250K
     const rows = [86970, 150000, 185642].map((expected, i) => ({ date: `d${i}`, expected, confirmed_WHITE: [150000, 218757, 200000][i] }));
     const plain = buildPostModel({ columns: [col("post:0:0", 244490, true)], tiers: [] }, rows.map(({ confirmed_WHITE, ...r }) => r));
-    expect(plain.current.placement).toBe("high");
+    expect(plain.current.placement).toBe("in");
     const model = buildPostModel({ columns: [col("post:0:0", 244490, true)], tiers: [] }, rows);
     expect(model.axis.max).toBeGreaterThanOrEqual(244490);
     expect(model.current.placement).toBe("in");
@@ -234,17 +236,17 @@ describe("buildPostModel with overlaid extra lines", () => {
     expect(model.tiers.map((tier) => tier.label)).toEqual(["+10%"]);
   });
 
-  it("an extended axis that still does not reach the current price keeps it pinned", () => {
+  it("the axis includes even a large price increase", () => {
     const rows = [100, 150, 200].map((expected, i) => ({ date: `d${i}`, expected, confirmed_X: [150, 400, 300][i] }));
     const model = buildPostModel({ columns: [col("post:0:0", 9000, true)], tiers: [] }, rows);
-    expect(model.current.placement).toBe("high");
-    expect(model.current.plotted).toBe(model.axis.max);
+    expect(model.current.placement).toBe("in");
+    expect(model.current.plotted).toBe(model.current.value);
   });
 
-  it("rows without extra columns give exactly the same model as before", () => {
+  it("a single update determines the upper bound without overlays", () => {
     const a = buildPostModel({ columns: [col("post:0:0", 900, true)], tiers: [] }, pre);
-    expect(a.axis.max).toBeLessThanOrEqual(300);
-    expect(a.current.placement).toBe("high");
+    expect(a.axis.max).toBeGreaterThanOrEqual(900);
+    expect(a.current.placement).toBe("in");
   });
 });
 

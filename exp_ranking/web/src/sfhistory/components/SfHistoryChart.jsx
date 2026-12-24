@@ -109,21 +109,15 @@ export function buildPostRows(columns, plot = (value) => value) {
 /**
  * IMPL_PLAN_SH75 §2-4: everything the chart needs to draw the post-revamp part,
  * from `postRevamp = { columns, tiers: [{ label, value }] }` and the pre-revamp
- * rows. `axis` = `computeYAxis` of the pre-revamp range + every post value;
- * `plot` pins an off-axis value to the edge; `tiers` = only the dots inside the
- * axis; `current` = the last column's value and where it sits (`in`/`high`/`low`).
+ * rows. All observed prices determine the axis. Only hypothetical premium
+ * tiers may be omitted when they lie outside the comparison range.
  * Returns `null` without columns / pre-revamp values.
  */
 export function buildPostModel(postRevamp, preRows) {
   const columns = Array.isArray(postRevamp?.columns) ? postRevamp.columns : [];
   const pre = preRows.map((row) => row.expected).filter(finiteNumber);
   if (!columns.length || !pre.length) return null;
-  // IMPL_PLAN_SH70: overlaid extra lines (`confirmed_<key>` / `bridge_<key>`
-  // columns, only the Cube tab has them) must not be clipped by the fixed axis.
-  // The axis, where the current price sits (in / pinned) and the "x times the
-  // pre-revamp high/low" ratio all come from the main line exactly as on the SF
-  // tab; the axis is only extended afterwards if an overlaid line leaves it.
-  // No extra lines -> identical.
+  // Include all selected comparison lines on the same scale.
   const overlay = [];
   for (const row of preRows) {
     for (const key of Object.keys(row)) {
@@ -131,37 +125,22 @@ export function buildPostModel(postRevamp, preRows) {
     }
   }
   const tiers = (Array.isArray(postRevamp.tiers) ? postRevamp.tiers : []).filter((tier) => finiteNumber(tier?.value));
-  const columnValues = [...new Set(columns.map((column) => column.value))];
-  const values = [...columnValues, ...tiers.map((tier) => tier.value)];
   const low = Math.min(...pre);
   const high = Math.max(...pre);
-  const baseAxis = computeYAxis({ low, high, values });
-  let axis = baseAxis;
-  if (overlay.length) {
-    const overlayLow = Math.min(...overlay);
-    const overlayHigh = Math.max(...overlay);
-    if (overlayLow < baseAxis.min || overlayHigh > baseAxis.max) {
-      const inside = values.filter((_, index) => baseAxis.placement[index] === "in");
-      const widened = computeYAxis({ low: Math.min(low, overlayLow), high: Math.max(high, overlayHigh), values: inside });
-      // A value that was pinned to the old edge but now lies inside the extended
-      // axis is drawn at its real height ("in"); one still outside stays pinned.
-      const placement = values.map((value, index) => {
-        if (baseAxis.placement[index] === "in") return "in";
-        return value > widened.max ? "high" : value < widened.min ? "low" : "in";
-      });
-      axis = { ...widened, placement };
-    }
-  }
-  const placementOf = new Map(columnValues.map((value, index) => [value, axis.placement[index]]));
-  const plot = (value) => (placementOf.get(value) === "high" ? axis.max : placementOf.get(value) === "low" ? axis.min : value);
+  const history = columns.map(column => column.value).filter(finiteNumber);
+  const axis = computeYAxis({
+    low: Math.min(low, ...history, ...overlay),
+    high: Math.max(high, ...history, ...overlay),
+    values: tiers.map(tier => tier.value),
+  });
   const currentValue = columns[columns.length - 1].value;
   return {
     axis,
     low,
     high,
-    rows: buildPostRows(columns, plot),
-    tiers: tiers.filter((_, index) => axis.placement[columnValues.length + index] === "in"),
-    current: { value: currentValue, placement: placementOf.get(currentValue) ?? "in", plotted: plot(currentValue) },
+    rows: buildPostRows(columns),
+    tiers: tiers.filter((_, index) => axis.placement[index] === "in"),
+    current: { value: currentValue, placement: "in", plotted: currentValue },
     revampKey: columns[0].key,
     periodStarts: columns.filter((column) => column.first && column.periodIndex > 0).map((column) => ({ key: column.key, start: column.start })),
     lastKey: columns[columns.length - 1].key,
@@ -469,17 +448,10 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
   const revampRow = revampBoundaryRow(data, revampAt);
   const showRevampLegend = shouldShowRevampLegend(revampRow, revampLegend);
 
-  // IMPL_PLAN_SH75 §2-4: "今 X", or with an arrow + the ratio to the
-  // pre-revamp high/low when the price is off the axis (pinned to its edge).
-  let currentLabelText = "";
-  if (post) {
-    const value = formatCompactNeso(post.current.value);
-    currentLabelText = post.current.placement === "high"
-      ? t("sfhistory.chart.postNowAbove", { value, ratio: (post.current.value / post.high).toFixed(2) })
-      : post.current.placement === "low"
-        ? t("sfhistory.chart.postNowBelow", { value, ratio: (post.current.value / post.low).toFixed(2) })
-        : t("sfhistory.chart.postNow", { value });
-  }
+  const currentLabelText = post
+    ? t("sfhistory.chart.postNow", { value: formatCompactNeso(post.current.value) })
+    : "";
+  const change = post?.rows.at(-1)?.postChange;
   const revampAtDate = new Date(REVAMP_AT);
 
   return (
@@ -647,7 +619,7 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
                     lastKey={post.lastKey}
                     currentY={post.current.plotted}
                     currentLabel={currentLabelText}
-                    labelBelow={post.current.placement === "high"}
+                    labelBelow={post.current.value > post.axis.max - 0.055 * (post.axis.max - post.axis.min)}
                     tiers={post.tiers}
                   />
                 }
@@ -669,6 +641,11 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
           <span style={{ color: mainColor }}>{postRevamp?.labels?.legendPre ?? t("sfhistory.chart.legendPre")}</span>
           {" / "}
           <span style={{ color: POST_LABEL_COLOR }}>{postRevamp?.labels?.legendPost ?? t("sfhistory.chart.legendPost")}</span>
+          {change != null ? (
+            <span className="ml-3 font-semibold tabular-nums">
+              {t("sfhistory.updates.change")} {formatChange(change, language)}
+            </span>
+          ) : null}
         </p>
       ) : null}
       {bandRange ? <p className="mt-1 text-xs text-slate-500">{t("sfhistory.chart.filledBandLegend")}</p> : null}

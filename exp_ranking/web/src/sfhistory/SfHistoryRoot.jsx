@@ -339,7 +339,7 @@ export default function SfHistoryRoot() {
               days={showHistory ? PERIOD_DAYS[period] : null}
             />
 
-            {pricesReady ? <UpdateHistory rows={updates} language={language} t={t} /> : null}
+            {pricesReady && !postRevamp ? <UpdateHistory rows={updates} language={language} t={t} /> : null}
 
             {/* IMPL_PLAN_SH36 §4: states ONLY which ☆ ranges are currently
                 price-forming -- no evaluation/warning/recommendation wording
