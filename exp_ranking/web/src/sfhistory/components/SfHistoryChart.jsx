@@ -1,3 +1,4 @@
+import { formatChange } from "../domain/updateHistory.js";
 import { CartesianGrid, Customized, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useTranslation } from "../../i18n/I18nContext.jsx";
 import { withDeltas } from "../domain/series.js";
@@ -98,6 +99,7 @@ export function buildPostRows(columns, plot = (value) => value) {
     displayDate: column.key,
     postValue: plot(column.value),
     postRaw: column.value,
+    postChange: column.change,
     postStart: column.start,
     postFirst: column.first,
     postPeriodIndex: column.periodIndex,
@@ -206,13 +208,12 @@ function ChartTooltipContent({ active, payload, average, t, language, pointKind 
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
-  // IMPL_PLAN_SH75 §2-4: a post-revamp column -- the period's start and its
-  // expected cost only (no previous-value / average difference).
   if (point.postStart != null) {
     return (
       <div className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm shadow-lg">
         <div className="text-slate-400">{t(postTooltipKey, { date: formatAxisDate(point.postStart, { locale: language }) })}</div>
         <div className="mt-0.5 font-bold tabular-nums" style={{ color: POST_LABEL_COLOR }}>{formatExactNeso(point.postRaw)}</div>
+        <div>{t("sfhistory.updates.change")} {formatChange(point.postChange, language)}</div>
       </div>
     );
   }
@@ -630,7 +631,9 @@ export default function SfHistoryChart({ series, average, filledBands, mainColor
                 dataKey="postValue"
                 stroke={POST_COLOR}
                 strokeWidth={2.5}
-                dot={false}
+                dot={({ cx, cy, payload }) => payload?.postFirst && finiteNumber(cx) && finiteNumber(cy)
+                  ? <circle key={payload.displayDate} cx={cx} cy={cy} r={4} fill={POST_COLOR} stroke="#e2e8f0" strokeWidth={1.5} />
+                  : <g key={payload?.displayDate} />}
                 activeDot={{ r: 4, fill: POST_COLOR, stroke: "#e2e8f0", strokeWidth: 1.5 }}
                 connectNulls={false}
                 isAnimationActive={false}

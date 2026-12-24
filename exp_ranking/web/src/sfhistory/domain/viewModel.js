@@ -1,3 +1,4 @@
+import { updateHistory, chronologicalPeriods } from "./updateHistory.js";
 // IMPL_PLAN_SH5 post-review fix (統括 P0, 2026-08-05): `SfHistoryRoot.jsx`
 // crashed the whole app because a piece of async-derived state (`range`)
 // reached `computeCurrentExpected`/`buildExpectedSeries` while it was
@@ -90,11 +91,13 @@ export function buildScreenModel({ range, period, pricesState, latestState }) {
   // premium table rows. Only with a current price; the columns only when the
   // pre-revamp line is drawn (the range has history before the revamp).
   const hasCurrent = rangeReady && latestState?.status === "ready" && currentExpected != null;
-  const postPeriods = hasCurrent
-    ? buildPostRevampPeriods(fullSeries, currentExpected, { revampAt: REVAMP_AT, currentStart: latestState.latestUpdatedAt })
-    : [];
-  const postColumns = hasPreRevampHistory ? buildPostColumns(postPeriods, chartSeries.length) : [];
+  const updates = updateHistory(fullSeries, currentExpected, latestState?.latestUpdatedAt);
+  const periods = hasCurrent ? chronologicalPeriods(updates) : [];
+  const postPeriods = periods.length
+    ? periods.map(({ start, value }) => ({ start, value }))
+    : hasCurrent ? buildPostRevampPeriods(fullSeries, currentExpected, { revampAt: REVAMP_AT, currentStart: latestState.latestUpdatedAt }) : [];
+  const postColumns = hasPreRevampHistory ? buildPostColumns(periods.length ? periods : postPeriods, chartSeries.length) : [];
   const premiumTable = hasCurrent ? buildPremiumTable(latestState.prices, range.startStar, range.targetStar, currentExpected) : null;
 
-  return { fullSeries, periodSeries, chartSeries, stats: chartStats, currentExpected, percentile: chartPercentile, filledBands, postPeriods, postColumns, premiumTable, hasPreRevampHistory };
+  return { updates, fullSeries, periodSeries, chartSeries, stats: chartStats, currentExpected, percentile: chartPercentile, filledBands, postPeriods, postColumns, premiumTable, hasPreRevampHistory };
 }

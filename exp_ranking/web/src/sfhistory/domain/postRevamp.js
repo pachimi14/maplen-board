@@ -96,7 +96,7 @@ export function buildPostColumns(periods, preRowCount) {
   periods.forEach((period, periodIndex) => {
     const count = base + (periodIndex < extra ? 1 : 0);
     for (let j = 0; j < count; j += 1) {
-      columns.push({ key: `post:${periodIndex}:${j}`, periodIndex, first: j === 0, start: period.start, value: period.value });
+      columns.push({ key: `post:${periodIndex}:${j}`, periodIndex, first: j === 0, start: period.start, value: period.value, change: period.change });
     }
   });
   return columns;

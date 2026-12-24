@@ -203,7 +203,7 @@ export default function SfHistoryRoot() {
   // real regression guard on production code rather than a parallel
   // reimplementation that could silently drift from what SfHistoryRoot
   // actually does.
-  const { fullSeries, chartSeries, stats, currentExpected, percentile, filledBands, postColumns, premiumTable, hasPreRevampHistory } = useMemo(
+  const { updates, chartSeries, stats, currentExpected, percentile, filledBands, postColumns, premiumTable, hasPreRevampHistory } = useMemo(
     () => buildScreenModel({ range, period, pricesState, latestState }),
     [range, period, pricesState, latestState],
   );
@@ -339,15 +339,7 @@ export default function SfHistoryRoot() {
               days={showHistory ? PERIOD_DAYS[period] : null}
             />
 
-            {pricesReady ? (
-              <UpdateHistory
-                series={fullSeries}
-                current={currentExpected}
-                updatedAt={latestState.latestUpdatedAt}
-                language={language}
-                t={t}
-              />
-            ) : null}
+            {pricesReady ? <UpdateHistory rows={updates} language={language} t={t} /> : null}
 
             {/* IMPL_PLAN_SH36 §4: states ONLY which ☆ ranges are currently
                 price-forming -- no evaluation/warning/recommendation wording

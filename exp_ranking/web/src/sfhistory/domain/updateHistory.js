@@ -30,3 +30,16 @@ export function updateHistory(series, current, updatedAt) {
   if (live) add(start, current, true);
   return rows.reverse();
 }
+
+export function chronologicalPeriods(updates) {
+  return updates.slice().reverse().map(({ date, value, change }) => ({
+    start: date + "T00:00:00Z", value, change,
+  }));
+}
+
+export function formatChange(change, language) {
+  if (change == null) return "—";
+  return new Intl.NumberFormat(language, {
+    style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 2,
+  }).format(change);
+}

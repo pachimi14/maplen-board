@@ -372,3 +372,14 @@ describe("buildScreenModel pre-revamp line and post-revamp columns (IMPL_PLAN_SH
     expect(idle.premiumTable).toBeNull();
   });
 });
+
+it("keeps a flat reset on the chart, with a 0% comparison", () => {
+  const prices = reference.equipment["1012757"].prices;
+  const points = ["2026-12-09", "2026-12-10"].map(date => ({ date: date + "T00:00:00Z", prices }));
+  const model = buildScreenModel({
+    range: { startStar: 0, targetStar: 22 }, period: "30D",
+    pricesState: { status: "ready", points },
+    latestState: { status: "ready", prices, latestUpdatedAt: "2026-12-24T00:00:00Z" },
+  });
+  expect(model.postColumns.filter(c => c.first).map(c => c.change)).toEqual([null, 0]);
+});
