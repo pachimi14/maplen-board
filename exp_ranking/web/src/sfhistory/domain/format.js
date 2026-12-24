@@ -12,7 +12,7 @@
  * upstream (see `domain/weekdayStats.js` / `domain/series.js`, both
  * untouched by this plan) -- rounding stays confined to this formatting
  * layer, as it always has. Below 1 of the smallest unit (K), values stay
- * a plain rounded integer (no unit, unchanged from before). */
+ * a rounded integer unless that would hide a nonzero price. */
 export function formatCompactNeso(value) {
   if (value == null || !Number.isFinite(value)) return "--";
   const sign = value < 0 ? "-" : "";
@@ -30,6 +30,7 @@ export function formatCompactNeso(value) {
   if (abs >= 1e3) {
     return `${sign}${(abs / 1e3).toFixed(2)}K`;
   }
+  if (abs > 0 && abs < 0.5) return value.toLocaleString("en-US", { maximumSignificantDigits: 3 });
   return `${sign}${Math.round(abs)}`;
 }
 
@@ -53,6 +54,7 @@ export function formatExactNeso(value) {
  * unit (IMPL_PLAN_SH63 D4). `formatExactNeso` is this plus " NESO". */
 export function formatExactAmount(value) {
   if (value == null || !Number.isFinite(value)) return "--";
+  if (Math.abs(value) < 0.01) return value.toLocaleString("en-US", { maximumSignificantDigits: 10 });
   return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 

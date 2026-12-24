@@ -3,6 +3,7 @@ import { SiteHeader } from "../components/BoardHeader.jsx";
 import { useTranslation } from "../i18n/I18nContext.jsx";
 import { useDashboardStore } from "../taskManager/storage/useDashboardStore.js";
 import { setDashboardThemeColor, setDashboardThemeDepth } from "../taskManager/domain/dashboardModel.js";
+import { comparisonDays, loadDiscovery } from "./domain/discoveryArchive.js";
 import { sfHistorySource } from "./integrations/sfHistorySource.js";
 import { DEFAULT_INITIAL_ITEM_ID, DEFAULT_PERIOD, defaultPresetForMaxStar, isValidStarRange, PERIOD_DAYS, selectInitialItem } from "./domain/series.js";
 import { buildScreenModel, isRangeReady } from "./domain/viewModel.js";
@@ -155,7 +156,7 @@ export default function SfHistoryRoot() {
     if (selectedItemId == null) return;
     let cancelled = false;
     setPricesState((prev) => ({ ...prev, status: "loading" }));
-    sfHistorySource.loadPrices(selectedItemId).then((result) => {
+    Promise.all([sfHistorySource.loadPrices(selectedItemId), loadDiscovery(selectedItemId)]).then(([result, archive]) => {
       if (cancelled) return;
       if (!result.ok) {
         setPricesState({ status: "error", points: [], priceVersion: null, endDate: null, formingBands: [] });
@@ -166,6 +167,7 @@ export default function SfHistoryRoot() {
       setPricesState({
         status: "ready",
         points: result.points,
+        archive,
         priceVersion: result.priceVersion,
         endDate: result.endDate,
         formingBands: result.formingBands,
@@ -336,7 +338,7 @@ export default function SfHistoryRoot() {
               currentUpdatedAt={latestState.latestUpdatedAt}
               nextUpdateAt={latestState.nextUpdateAt}
               average={showHistory && stats.count > 0 ? stats.average : null}
-              days={showHistory ? PERIOD_DAYS[period] : null}
+              days={showHistory ? comparisonDays(chartSeries, PERIOD_DAYS[period]) : null}
             />
 
             {pricesReady && !postRevamp ? <UpdateHistory rows={updates} language={language} t={t} /> : null}
@@ -345,6 +347,9 @@ export default function SfHistoryRoot() {
                 price-forming -- no evaluation/warning/recommendation wording
                 (plan §1/§6(i)). Renders nothing at all when there is nothing
                 forming (`formingBandsNote` is `null`). */}
+            {(chartSeries.some((row) => row.forming)) && (
+              <p className="text-sm text-slate-400">{t("sfhistory.discoveryHistoryNote")}</p>
+            )}
             {formingBandsNote != null ? (
               <p className="text-sm text-slate-400">{formingBandsNote}</p>
             ) : null}
@@ -382,7 +387,7 @@ export default function SfHistoryRoot() {
                 <PeriodTabs value={period} onChange={setPeriod} label={t("sfhistory.period.compareLabel")} />
                 {latestState.status === "ready" && currentExpected != null && stats.count > 0 ? (
                   <RangeBarCard
-                    days={PERIOD_DAYS[period]}
+                    days={comparisonDays(chartSeries, PERIOD_DAYS[period])}
                     from={chartSeries[0].date}
                     to={chartSeries[chartSeries.length - 1].date}
                     stats={stats}

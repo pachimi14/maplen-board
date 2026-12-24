@@ -14,6 +14,7 @@ import { updateHistory, chronologicalPeriods } from "./updateHistory.js";
 // the exact code path production uses, without needing a DOM or
 // @testing-library/react (design/plan: no new npm dependency).
 import { buildExpectedSeries, computeCurrentExpected, computeStats, currentPercentile, sliceByPeriod } from "./series.js";
+import { mergeDiscovery } from "./discoveryArchive.js";
 import { fillLeadingPriceGaps } from "./priceGapFill.js";
 import { requiredPriceStars } from "../starforce.js";
 import { REVAMP_AT } from "../starforceRevamp.js";
@@ -58,7 +59,7 @@ export function buildScreenModel({ range, period, pricesState, latestState }) {
     : { points: [], filledBands: [] };
 
   const fullSeries = rangeReady && pricesReady
-    ? buildExpectedSeries(filledPoints, range.startStar, range.targetStar, { revampAt: REVAMP_AT })
+    ? buildExpectedSeries(mergeDiscovery(filledPoints, pricesState.archive), range.startStar, range.targetStar, { revampAt: REVAMP_AT })
     : [];
 
   const periodSeries = sliceByPeriod(fullSeries, period);

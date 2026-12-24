@@ -1,3 +1,4 @@
+import { discoveryInfo } from "./discoveryArchive.js";
 // IMPL_PLAN_SH5 §3 / §4: pure functions over the `/sf-history/prices`
 // `points` array (already 4h-bucketed, already capped to <=150 days by the
 // server) and the `/sf-history/latest` `prices` array. No fetching, no
@@ -188,11 +189,13 @@ export function buildExpectedSeries(points, startStar, targetStar, options) {
     const provisional = point?.provisional === true;
     const asOf = provisional && typeof point?.asOf === "string" ? point.asOf : null;
     const closed = point?.closed !== false;
+    const info = discoveryInfo(point, required);
     if (!hasAllRequired) {
-      return { date: point.date, expected: null, provisional, asOf, closed };
+      return { date: point.date, expected: null, provisional, asOf, closed, ...info };
     }
     return {
       date: point.date,
+      ...info,
       expected: expectedStarforceCostExact({ startStar, targetStar, sfPrices: prices, withoutStarCatch }),
       provisional,
       asOf,

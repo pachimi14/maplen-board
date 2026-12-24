@@ -248,14 +248,14 @@ function ChartTooltipContent({ active, payload, average, t, language, pointKind 
   // IMPL_PLAN_SH51 §1-1: an "instant" point is one real timestamp -- shown
   // as-is, with no 4h bucket range (the default "bucket" path is unchanged).
   const isInstant = pointKind === "instant";
-  const timeLabel = formatTooltipDate(isInstant ? point.date : bucketDisplayDate(point), dateOptions);
+  const timeLabel = formatTooltipDate(isInstant ? point.date : (point.observedAt ?? bucketDisplayDate(point)), dateOptions);
   // IMPL_PLAN_SH29 §1: same instant as `timeLabel` above, read on the
   // viewer's own local clock instead -- rendered directly under it (smaller,
   // dimmer) so UTC stays the primary/authoritative reading (SH-14) while
   // the local time is always available right next to it, always explicitly
   // zone-labeled (`formatTooltipDateLocal` -> `formatTimeZoneLabel`, never
   // an unlabeled local time).
-  const localTimeLabel = formatTooltipDateLocal(isInstant ? point.date : bucketDisplayDate(point), dateOptions);
+  const localTimeLabel = formatTooltipDateLocal(isInstant ? point.date : (point.observedAt ?? bucketDisplayDate(point)), dateOptions);
   // IMPL_PLAN_SH17 §4-2: replaces SH-7's static `tooltipBucketNote`/
   // `tooltipProvisional` pair with the bucket's own `HH:MM–HH:MM` range,
   // always derived from `point.date` (the bucket-start position, never

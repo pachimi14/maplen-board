@@ -745,6 +745,7 @@
       "noPreRevamp": "This equipment and range has no history from before the 2026-12-10 revamp. See the cards above for the expected cost at today's prices.",
       "empty": "No data to display"
     },
+    "discoveryHistoryNote": "Some pre-revamp prices were still being established. Prices may change when you enhance equipment.",
     "formingBands": {
       "note": "Still forming: {{ranges}}"
     },

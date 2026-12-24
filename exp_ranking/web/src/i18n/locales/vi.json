@@ -745,6 +745,7 @@
       "noPreRevamp": "Trang bị và khoảng sao này không có lịch sử trước đợt đại tu 2026-12-10. Xem các thẻ phía trên để biết chi phí kỳ vọng theo giá hôm nay.",
       "empty": "Không có dữ liệu để hiển thị"
     },
+    "discoveryHistoryNote": "Một số mức giá trước khi cải tổ vẫn đang được xác lập. Giá có thể thay đổi khi bạn thực sự nâng cấp trang bị.",
     "formingBands": {
       "note": "Vẫn đang hình thành giá: {{ranges}}"
     },

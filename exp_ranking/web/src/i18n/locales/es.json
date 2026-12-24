@@ -745,6 +745,7 @@
       "noPreRevamp": "Este equipo y rango no tiene historial anterior a la renovación del 2026-12-10. Consulta las tarjetas de arriba para el coste esperado con los precios de hoy.",
       "empty": "No hay datos para mostrar"
     },
+    "discoveryHistoryNote": "Algunos precios previos al cambio aún se estaban definiendo. Los precios pueden variar al mejorar el equipo.",
     "formingBands": {
       "note": "Aún en formación: {{ranges}}"
     },

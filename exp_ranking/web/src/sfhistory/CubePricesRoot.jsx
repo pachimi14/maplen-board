@@ -3,6 +3,7 @@ import { SiteHeader } from "../components/BoardHeader.jsx";
 import { useTranslation } from "../i18n/I18nContext.jsx";
 import { useDashboardStore } from "../taskManager/storage/useDashboardStore.js";
 import { setDashboardThemeColor, setDashboardThemeDepth } from "../taskManager/domain/dashboardModel.js";
+import { comparisonDays, loadDiscovery, mergeDiscovery } from "./domain/discoveryArchive.js";
 import { sfHistorySource } from "./integrations/sfHistorySource.js";
 import { DEFAULT_PERIOD, PERIOD_DAYS, computeStats, currentPercentile, sliceByPeriod } from "./domain/series.js";
 import {
@@ -191,13 +192,13 @@ export default function CubePricesRoot() {
     if (selectedItemId == null) return;
     let cancelled = false;
     setCubePricesState((prev) => ({ ...prev, status: "loading" }));
-    sfHistorySource.loadCubePrices(selectedItemId).then((result) => {
+    Promise.all([sfHistorySource.loadCubePrices(selectedItemId), loadDiscovery(selectedItemId)]).then(([result, discovery]) => {
       if (cancelled) return;
       if (!result.ok) {
         setCubePricesState({ status: "error", points: [], cubeOrder: null, endDate: null });
         return;
       }
-      setCubePricesState({ status: "ready", points: result.points, cubeOrder: result.cubeOrder, endDate: result.endDate });
+      setCubePricesState({ status: "ready", points: mergeDiscovery(result.points, discovery, result.cubeOrder), cubeOrder: result.cubeOrder, endDate: result.endDate });
     });
     return () => {
       cancelled = true;
@@ -332,17 +333,20 @@ export default function CubePricesRoot() {
               currentUpdatedAt={latestState.latestUpdatedAt}
               nextUpdateAt={latestState.nextUpdateAt}
               average={hasPreRevampHistory && stats.count > 0 ? stats.average : null}
-              days={hasPreRevampHistory ? PERIOD_DAYS[period] : null}
+              days={hasPreRevampHistory ? comparisonDays(periodSeries, PERIOD_DAYS[period]) : null}
             />
             {!hasPreRevampHistory || currentExpected == null ? <UpdateHistory rows={updates} language={language} t={t} cube /> : null}
 
+            {(periodSeries.some((row) => row.forming) || extraSeriesForChart.some(({ series }) => series.some((row) => row.forming))) && (
+              <p className="text-sm text-slate-400">{t("sfhistory.discoveryHistoryNote")}</p>
+            )}
             <PeriodTabs value={period} onChange={setPeriod} label={t("sfhistory.period.compareLabel")} />
 
             {/* K2/§3-2: White Cube has no history before this date -- a
                 factual note, not an evaluation, shown only while that tab is
                 selected. */}
             {cubeType === "WHITE_ADDITIONAL" ? (
-              <p className="text-sm text-slate-400">{t("sfhistoryCube.whiteCubeNote", { date: WHITE_CUBE_DATA_START })}</p>
+              <p className="text-sm text-slate-400">{t("sfhistoryCube.whiteCubeNote", { date: fullSeries[0]?.discovery ? fullSeries[0].date.slice(0, 10) : WHITE_CUBE_DATA_START })}</p>
             ) : null}
 
             {/* IMPL_PLAN_SH44 §3/§4(i): stats/heatmap below are the MAIN
@@ -354,7 +358,7 @@ export default function CubePricesRoot() {
 
             {latestState.status === "ready" && currentExpected != null && stats.count > 0 ? (
               <RangeBarCard
-                days={PERIOD_DAYS[period]}
+                days={comparisonDays(periodSeries, PERIOD_DAYS[period])}
                 from={periodSeries[0].date}
                 to={periodSeries[periodSeries.length - 1].date}
                 stats={stats}

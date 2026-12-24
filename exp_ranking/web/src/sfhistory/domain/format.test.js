@@ -584,3 +584,8 @@ describe("groupFilledBands (IMPL_PLAN_SH37 §3/§4)", () => {
     expect(result.map((g) => g.startStar)).toEqual([1, 6]);
   });
 });
+
+it("keeps a positive discovery floor visible in summaries and tooltips", () => {
+  expect(formatCompactNeso(1e-6)).toBe("0.000001");
+  expect(formatExactNeso(1e-6)).toBe("0.000001 NESO");
+});

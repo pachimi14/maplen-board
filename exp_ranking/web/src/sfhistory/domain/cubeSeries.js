@@ -1,3 +1,4 @@
+import { discoveryInfo } from "./discoveryArchive.js";
 import { chronologicalPeriods } from "./updateHistory.js";
 // IMPL_PLAN_SH41 §3-1: the ONLY cube-specific code in this feature's
 // statistics path -- everything downstream of this adapter (`sliceByPeriod`/
@@ -82,7 +83,7 @@ export function buildCubeSeries(points, cubeOrder, cubeType) {
     const provisional = point?.provisional === true;
     const asOf = provisional && typeof point?.asOf === "string" ? point.asOf : null;
     const closed = point?.closed !== false;
-    return { date: point.date, expected: value, provisional, asOf, closed };
+    return { date: point.date, expected: value, provisional, asOf, closed, ...discoveryInfo(point, [index]) };
   });
 }
 
