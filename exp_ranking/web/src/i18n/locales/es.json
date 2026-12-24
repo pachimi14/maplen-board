@@ -649,6 +649,12 @@
     "main30d": "Ganancia 30 d?as"
   },
   "sfhistory": {
+    "updates": {
+      "title": "Coste esperado por actualización",
+      "date": "Fecha",
+      "cost": "Coste esperado",
+      "change": "Variación"
+    },
     "pageDescription": "Elige un equipo y un rango de estrellas para ver cómo ha evolucionado su coste esperado de mejora.",
     "loading": "Cargando...",
     "equipment": {

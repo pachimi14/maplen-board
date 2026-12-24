@@ -649,6 +649,12 @@
     "main30d": "T?ng 30 ng?y"
   },
   "sfhistory": {
+    "updates": {
+      "title": "Chi phí kỳ vọng theo lần cập nhật",
+      "date": "Ngày",
+      "cost": "Chi phí kỳ vọng",
+      "change": "So với lần trước"
+    },
     "pageDescription": "Chọn một trang bị và khoảng sao để xem chi phí nâng cấp kỳ vọng đã thay đổi thế nào.",
     "loading": "Đang tải...",
     "equipment": {

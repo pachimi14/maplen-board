@@ -649,6 +649,12 @@
     "main30d": "30日増加量"
   },
   "sfhistory": {
+    "updates": {
+      "title": "更新ごとの期待強化費",
+      "date": "更新日",
+      "cost": "期待強化費",
+      "change": "前回比"
+    },
     "pageDescription": "装備と強化範囲を選ぶと、期待強化費用の推移を確認できます。",
     "loading": "読み込み中...",
     "equipment": {

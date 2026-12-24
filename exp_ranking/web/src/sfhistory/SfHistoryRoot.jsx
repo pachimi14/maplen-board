@@ -18,6 +18,7 @@ import EquipmentSetPicker from "./components/EquipmentSetPicker.jsx";
 import StarRangeSelector from "./components/StarRangeSelector.jsx";
 import PeriodTabs from "./components/PeriodTabs.jsx";
 import SfHistoryChart from "./components/SfHistoryChart.jsx";
+import UpdateHistory from "./components/UpdateHistory.jsx";
 import ConclusionCard from "./components/ConclusionCard.jsx";
 import RangeBarCard from "./components/RangeBarCard.jsx";
 import StepPriceTable from "./components/StepPriceTable.jsx";
@@ -202,10 +203,7 @@ export default function SfHistoryRoot() {
   // real regression guard on production code rather than a parallel
   // reimplementation that could silently drift from what SfHistoryRoot
   // actually does.
-  // IMPL_PLAN_SH29 §4: `fullSeries` is no longer read here -- WeekdayHeatmap
-  // now takes `periodSeries` (see below) -- `buildScreenModel` still returns
-  // it (viewModel.js untouched; other future call sites may still want it).
-  const { periodSeries, chartSeries, stats, currentExpected, percentile, filledBands, postColumns, premiumTable, hasPreRevampHistory } = useMemo(
+  const { fullSeries, chartSeries, stats, currentExpected, percentile, filledBands, postColumns, premiumTable, hasPreRevampHistory } = useMemo(
     () => buildScreenModel({ range, period, pricesState, latestState }),
     [range, period, pricesState, latestState],
   );
@@ -340,6 +338,16 @@ export default function SfHistoryRoot() {
               average={showHistory && stats.count > 0 ? stats.average : null}
               days={showHistory ? PERIOD_DAYS[period] : null}
             />
+
+            {pricesReady ? (
+              <UpdateHistory
+                series={fullSeries}
+                current={currentExpected}
+                updatedAt={latestState.latestUpdatedAt}
+                language={language}
+                t={t}
+              />
+            ) : null}
 
             {/* IMPL_PLAN_SH36 §4: states ONLY which ☆ ranges are currently
                 price-forming -- no evaluation/warning/recommendation wording

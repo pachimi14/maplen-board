@@ -649,6 +649,12 @@
     "main30d": "30???"
   },
   "sfhistory": {
+    "updates": {
+      "title": "各次更新的預期強化費用",
+      "date": "更新日期",
+      "cost": "預期強化費用",
+      "change": "較上次"
+    },
     "pageDescription": "選擇裝備與強化星數範圍，即可查看期望強化費用的走勢。",
     "loading": "載入中...",
     "equipment": {
